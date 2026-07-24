@@ -201,33 +201,23 @@ export const summarizeWithContext = async (query) => {
   });
   const keyConcepts = [...uniqueTags].slice(0, 8);
 
-  // 3. Build detailedExplanation report listing matches with snippets and scores
-  let detailedExplanation = `📂 Matches Found: ${scored.length} resource(s)\n⏱️ Search Execution Time: ${duration}ms\n\n`;
+  // 3. Build detailedExplanation listing matches with highlighted snippets
+  let detailedExplanation = '';
 
-  topMatches.forEach(({ resource, score }, index) => {
-    const idx = index + 1;
-    const filePart = resource.fileName ? `\n   File Name: ${resource.fileName}` : '';
-    const platformPart = resource.platform ? `\n   Platform: ${resource.platform}` : '';
-    const linkPart = resource.link ? `\n   Link: ${resource.link}` : '';
-
+  topMatches.forEach(({ resource }) => {
     let rawSnippet = '';
     if (resource.extractedText) {
       rawSnippet = extractSnippet(resource.extractedText, searchKeywords);
     } else if (resource.description) {
       rawSnippet = extractSnippet(resource.description, searchKeywords);
     } else {
-      rawSnippet = 'No description or text content available for this resource.';
+      rawSnippet = 'No content description available.';
     }
 
     const snippet = highlightKeywords(rawSnippet, searchKeywords);
     const highlightedTitle = highlightKeywords(resource.title, searchKeywords);
 
-    detailedExplanation += `### [${idx}] ${highlightedTitle}\n`;
-    detailedExplanation += `   Type: ${resource.resourceType || 'link'} | Category: ${resource.category}${platformPart}${filePart}${linkPart}\n`;
-    detailedExplanation += `   Relevance Score: ${score}\n`;
-    detailedExplanation += `   Tags: ${(resource.tags || []).join(', ') || 'None'}\n\n`;
-    detailedExplanation += `   **Matched Content Snippet:**\n   "${snippet}"\n\n`;
-    detailedExplanation += `--------------------------------------------------\n\n`;
+    detailedExplanation += `📌 ${highlightedTitle}:\n"${snippet}"\n\n`;
   });
 
   // 4. Build useCases (categories or specific formats of matching items)
