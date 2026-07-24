@@ -1,6 +1,10 @@
-import pdfParse from 'pdf-parse';
+import { createRequire } from 'module';
 import fs from 'fs';
 import path from 'path';
+
+// pdf-parse is a CommonJS module — must be loaded via createRequire in an ESM project
+const require = createRequire(import.meta.url);
+const pdfParse = require('pdf-parse');
 
 /**
  * Extract plain text from a PDF source.
