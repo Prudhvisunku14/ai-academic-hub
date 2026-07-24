@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import Resource from '../../database/resource.model.js';
 import { env } from '../config/env.js';
+import { extractTextFromPdf } from './pdfExtractor.service.js';
 
 // ─── Tunables ────────────────────────────────────────────────────────────────
 const MAX_CANDIDATE_RESOURCES = 20; // how many to pull from MongoDB
@@ -119,8 +120,9 @@ const scoreResource = (resource, keywords, normalizedQuery) => {
  * We cap extractedText to avoid blowing token budget.
  */
 const buildResourceContext = (resource, index) => {
+  // Send up to 4 000 chars of extracted text — enough for Gemini to understand real PDF content
   const extracted = resource.extractedText
-    ? resource.extractedText.slice(0, 600).trim()
+    ? resource.extractedText.slice(0, 4000).trim()
     : '';
 
   return [
@@ -218,7 +220,7 @@ export const summarizeWithContext = async (query) => {
     .sort({ createdAt: -1 })
     .limit(MAX_CANDIDATE_RESOURCES);
 
-  // 2. If nothing matched the filter, skip — do NOT fall back to all resources
+  // 2. Score and filter candidates by relevance
   const scored = candidates
     .map((r) => ({ resource: r, score: scoreResource(r, keywords, normalizedQ) }))
     .filter(({ score }) => score >= MIN_RELEVANCE_SCORE)
@@ -242,7 +244,31 @@ export const summarizeWithContext = async (query) => {
   }
 
   const contextResources = scored.map(({ resource }) => resource);
-  const contextBlocks    = contextResources.map(buildResourceContext);
+
+  // Auto-extract text if it's a PDF and has no extractedText
+  for (const r of contextResources) {
+    const isPdf = r.fileData ||
+      (r.link && r.link.toLowerCase().endsWith('.pdf')) ||
+      (r.fileUrl && r.fileUrl.toLowerCase().endsWith('.pdf')) ||
+      ['PDF Notes', 'Research Papers (PDF)', 'Notes'].includes(r.uiCategory || r.category);
+
+    if (isPdf && !r.extractedText) {
+      console.log(`[PDF PROCESS: PDF found] Found PDF resource with empty extracted text: "${r.title}"`);
+      const source = r.fileData || r.fileUrl || r.link;
+      if (source) {
+        const extractResult = await extractTextFromPdf(source, r.title);
+        if (extractResult.success) {
+          r.extractedText = extractResult.text;
+          console.log(`[PDF PROCESS: Text extracted] Successfully auto-extracted text for "${r.title}" (${extractResult.text.length} chars). Saving to database.`);
+          await Resource.findByIdAndUpdate(r._id, { extractedText: extractResult.text });
+        } else {
+          console.warn(`[PDF PROCESS: Error] Auto-extraction failed for "${r.title}": ${extractResult.error}`);
+        }
+      }
+    }
+  }
+
+  const contextBlocks = contextResources.map(buildResourceContext);
 
   // 4. Serialize source metadata for response
   const sourceMeta = contextResources.map((r, i) => ({
@@ -255,15 +281,16 @@ export const summarizeWithContext = async (query) => {
 
   // 5. Call Gemini for structured summarization
   if (!env.geminiApiKey) {
-    // Graceful keyword-only fallback (no Gemini key)
+    console.warn('[AI Summarize] Gemini API key is missing. Returning unavailable error.');
     return {
       intent: `Search for "${query}"`,
-      found: true,
-      noResourcesMessage: null,
-      summaryPoints: contextResources.slice(0, 5).map((r) => `📖 ${r.title}: ${r.description || r.category}`),
-      keyConcepts: [...new Set(contextResources.flatMap((r) => r.tags || []))].slice(0, 6),
-      detailedExplanation: 'Please configure your GEMINI_API_KEY in the backend .env to get full detailed, teacher-like explanations with examples.',
-      useCases: ['Reviewing the linked documents in your list of resources.'],
+      found: false,
+      geminiUnavailable: true,
+      noResourcesMessage: '⚠️ Gemini AI is not configured. Set GEMINI_API_KEY in the backend .env file to enable AI explanations.',
+      summaryPoints: [],
+      keyConcepts: [],
+      detailedExplanation: '',
+      useCases: [],
       sources: sourceMeta,
     };
   }
@@ -271,6 +298,9 @@ export const summarizeWithContext = async (query) => {
   try {
     const ai       = new GoogleGenAI({ apiKey: env.geminiApiKey });
     const model    = env.geminiModel || 'gemini-2.0-flash';
+
+    const contextLength = contextBlocks.join('\n\n').length;
+    console.log(`[AI Summarize] [Context sent to Gemini] Query: "${query}", Model: "${model}", Resources: ${contextBlocks.length}, Total Context Characters: ${contextLength}`);
 
     const response = await ai.models.generateContent({
       model,
@@ -281,6 +311,8 @@ export const summarizeWithContext = async (query) => {
         temperature: 0.4,
       },
     });
+
+    console.log(`[AI Summarize] [Gemini response received] Response text length: ${response.text?.length || 0} characters.`);
 
     const parsed = parseJson(response.text);
 
@@ -315,15 +347,16 @@ export const summarizeWithContext = async (query) => {
       sources: sources.length ? sources : sourceMeta.slice(0, 3),
     };
   } catch (err) {
-    console.warn('[AI Summarize] Gemini call failed, using keyword fallback:', err.message);
+    console.error(`[AI Summarize] [Gemini Call Failed] Error: ${err.message}`);
     return {
       intent: `Search for "${query}"`,
-      found: true,
-      noResourcesMessage: null,
-      summaryPoints: contextResources.slice(0, 5).map((r) => `📖 ${r.title}: ${r.description || r.category}`),
-      keyConcepts: [...new Set(contextResources.flatMap((r) => r.tags || []))].slice(0, 6),
-      detailedExplanation: `Failed to connect to the AI model. But here is the most relevant resource we found in your library: ${contextResources[0]?.title || ''}. Description: ${contextResources[0]?.description || ''}`,
-      useCases: ['Verify your network connection and Gemini API key.'],
+      found: false,
+      geminiUnavailable: true,
+      noResourcesMessage: `⚠️ Gemini AI call failed: "${err.message}". Check your network connection and API key.`,
+      summaryPoints: [],
+      keyConcepts: [],
+      detailedExplanation: '',
+      useCases: [],
       sources: sourceMeta,
     };
   }

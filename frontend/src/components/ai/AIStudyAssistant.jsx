@@ -99,6 +99,35 @@ function SourceCard({ source }) {
   );
 }
 
+function GeminiError({ message, sources, onClear }) {
+  return (
+    <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 space-y-3">
+      <div className="flex items-start gap-3">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-100">
+          <AlertTriangle className="h-5 w-5 text-rose-600" />
+        </div>
+        <div>
+          <p className="text-xs font-bold text-rose-900">AI Engine Unavailable</p>
+          <p className="text-[11px] text-rose-700 mt-0.5 leading-relaxed">{message}</p>
+        </div>
+      </div>
+      {sources && sources.length > 0 && (
+        <div className="space-y-1.5 pt-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-rose-500">Matched Resources (Browse manually)</p>
+          {sources.map((src) => <SourceCard key={src.id} source={src} />)}
+        </div>
+      )}
+      <button
+        onClick={onClear}
+        className="flex items-center gap-1.5 rounded-xl bg-rose-100 px-3 py-2 text-[11px] font-bold text-rose-800 hover:bg-rose-200 transition-colors"
+      >
+        <RotateCcw className="h-3 w-3" />
+        Try another query
+      </button>
+    </div>
+  );
+}
+
 function NoResourcesFound({ message, onUseGeneral, onClear }) {
   return (
     <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 space-y-3">
@@ -512,8 +541,17 @@ export default function AIStudyAssistant({ resources }) {
         />
       )}
 
+      {/* ── Gemini API Error ────────────────────────────────────────── */}
+      {!loading && response && !response.found && response.geminiUnavailable && (
+        <GeminiError
+          message={response.noResourcesMessage}
+          sources={response.sources}
+          onClear={resetAll}
+        />
+      )}
+
       {/* ── No Resources Found ─────────────────────────────────────── */}
-      {!loading && response && !response.found && (
+      {!loading && response && !response.found && !response.geminiUnavailable && (
         <NoResourcesFound
           message={response.noResourcesMessage}
           onClear={resetAll}
