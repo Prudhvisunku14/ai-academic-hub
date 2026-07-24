@@ -80,3 +80,14 @@ export const resourceApi = {
       method: 'DELETE',
     }),
 };
+
+export const profileApi = {
+  get: () => apiRequest(`${API_BASE_URL}/resources/profile`),
+  update: (payload) =>
+    apiRequest(`${API_BASE_URL}/resources/profile`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+};
+

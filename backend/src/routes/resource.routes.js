@@ -7,6 +7,8 @@ import {
   getResources,
   searchResources,
   updateResource,
+  getProfile,
+  updateProfile,
 } from '../controllers/resource.controller.js';
 import { RESOURCE_CATEGORIES } from '../../database/resource.model.js';
 
@@ -29,6 +31,8 @@ const resourceValidation = [
   body('tags').optional(),
 ];
 
+router.get('/profile', getProfile);
+router.post('/profile', updateProfile);
 router.get('/search', searchResources);
 router.get('/', getResources);
 router.get('/:id', getResourceById);

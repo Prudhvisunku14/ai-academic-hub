@@ -45,6 +45,22 @@ const userSchema = new mongoose.Schema(
       type: [String],
       default: ['DSA', 'Web Development'],
     },
+    isProfileComplete: {
+      type: Boolean,
+      default: false,
+    },
+    learningGoals: {
+      type: [String],
+      default: [],
+    },
+    favoritePlatforms: {
+      type: [String],
+      default: [],
+    },
+    aiPreferences: {
+      type: [String],
+      default: [],
+    },
     profileImage: {
       type: String,
       default: '',

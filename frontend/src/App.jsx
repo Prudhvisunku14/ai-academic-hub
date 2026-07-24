@@ -17,7 +17,7 @@ import LoadingState from './components/LoadingState';
 import StatsPanel from './components/StatsPanel';
 import PlatformIcon from './components/PlatformIcon';
 import { useResources } from './hooks/useResources';
-import { aiApi } from './lib/api';
+import { aiApi, profileApi } from './lib/api';
 import { CATEGORIES } from './lib/constants';
 
 export default function App() {
@@ -34,20 +34,74 @@ export default function App() {
   const [docModalOpen, setDocModalOpen] = useState(false);
 
   // Onboarding Profile State
-  const [profile, setProfile] = useState(() => {
-    const saved = localStorage.getItem('academic_hub_profile');
-    return saved ? JSON.parse(saved) : null;
-  });
+  const [profile, setProfile] = useState(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
 
   useEffect(() => {
-    if (!profile) {
-      setShowOnboarding(true);
-    }
-  }, [profile]);
+    const fetchProfile = async () => {
+      try {
+        const response = await profileApi.get();
+        if (response?.success && response?.data && response.data.isProfileComplete) {
+          const normalized = {
+            ...response.data,
+            name: response.data.fullName,
+            year: response.data.academicYear,
+          };
+          setProfile(normalized);
+        } else {
+          const saved = localStorage.getItem('academic_hub_profile');
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            try {
+              await profileApi.update({
+                ...parsed,
+                fullName: parsed.name,
+                academicYear: parsed.year,
+              });
+            } catch (e) {
+              console.warn('Sync fallback profile to server failed:', e);
+            }
+            setProfile(parsed);
+          } else {
+            setShowOnboarding(true);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load profile from backend:', err);
+        const saved = localStorage.getItem('academic_hub_profile');
+        if (saved) {
+          setProfile(JSON.parse(saved));
+        } else {
+          setShowOnboarding(true);
+        }
+      }
+    };
 
-  const handleOnboardingComplete = (data) => {
-    setProfile(data);
+    fetchProfile();
+  }, []);
+
+  const handleOnboardingComplete = async (data) => {
+    try {
+      const payload = {
+        ...data,
+        fullName: data.name,
+        academicYear: data.year,
+      };
+      const response = await profileApi.update(payload);
+      if (response?.success) {
+        const normalized = {
+          ...response.data,
+          name: response.data.fullName,
+          year: response.data.academicYear,
+        };
+        setProfile(normalized);
+        localStorage.setItem('academic_hub_profile', JSON.stringify(normalized));
+      }
+    } catch (err) {
+      console.error('Failed to save profile to server:', err);
+      setProfile(data);
+      localStorage.setItem('academic_hub_profile', JSON.stringify(data));
+    }
     setShowOnboarding(false);
   };
 
@@ -280,6 +334,7 @@ export default function App() {
         {/* User Onboarding Welcome Modal */}
         <OnboardingModal
           isOpen={showOnboarding}
+          profile={profile}
           onComplete={handleOnboardingComplete}
         />
       </div>
