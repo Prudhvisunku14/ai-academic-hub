@@ -348,11 +348,23 @@ export const summarizeWithContext = async (query) => {
     };
   } catch (err) {
     console.error(`[AI Summarize] [Gemini Call Failed] Error: ${err.message}`);
+    
+    let displayMessage = err.message;
+    try {
+      const jsonMatch = err.message.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]);
+        if (parsed?.error?.message) {
+          displayMessage = parsed.error.message;
+        }
+      }
+    } catch (e) {}
+
     return {
       intent: `Search for "${query}"`,
       found: false,
       geminiUnavailable: true,
-      noResourcesMessage: `⚠️ Gemini AI call failed: "${err.message}". Check your network connection and API key.`,
+      noResourcesMessage: `⚠️ Gemini AI call failed: "${displayMessage}".`,
       summaryPoints: [],
       keyConcepts: [],
       detailedExplanation: '',
