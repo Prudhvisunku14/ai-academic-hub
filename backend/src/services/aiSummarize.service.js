@@ -49,6 +49,37 @@ const buildMongoFilter = (keywords) => {
   };
 };
 
+const getQuerySubject = (query) => {
+  let text = normalizeText(query);
+  const prefixes = [
+    /^explain\s+this\s+pdf\s+about\s+/,
+    /^explain\s+the\s+pdf\s+about\s+/,
+    /^summarize\s+this\s+pdf\s+about\s+/,
+    /^summarize\s+the\s+pdf\s+about\s+/,
+    /^explain\s+this\s+link\s+about\s+/,
+    /^explain\s+the\s+link\s+about\s+/,
+    /^summarize\s+this\s+link\s+about\s+/,
+    /^summarize\s+the\s+link\s+about\s+/,
+    /^explain\s+this\s+/,
+    /^explain\s+the\s+/,
+    /^summarize\s+this\s+/,
+    /^summarize\s+the\s+/,
+    /^explain\s+/,
+    /^summarize\s+/,
+    /^what\s+is\s+/,
+    /^what\s+are\s+/,
+    /^tell\s+me\s+about\s+/,
+    /^show\s+me\s+/,
+  ];
+  for (const regex of prefixes) {
+    const next = text.replace(regex, '');
+    if (next !== text && next.trim().length > 0) {
+      return next.trim();
+    }
+  }
+  return text;
+};
+
 /**
  * Score a resource against the query keywords for re-ranking.
  * Higher weight for title/tags, lower for body text.
@@ -61,10 +92,20 @@ const scoreResource = (resource, keywords, normalizedQuery) => {
   const catNorm   = normalizeText(resource.uiCategory || resource.category);
   const tagNorms  = (resource.tags || []).map(normalizeText);
 
+  // boost specific subject matches (e.g. "Explain AI_RES" -> subject is "ai_res")
+  const subject = getQuerySubject(normalizedQuery);
+  if (subject && subject.length >= 2) {
+    if (titleNorm === subject) {
+      score += 100;
+    } else if (titleNorm.includes(subject)) {
+      score += 50;
+    }
+  }
+
   for (const kw of keywords) {
-    if (titleNorm.includes(kw))                             score += 8;
+    if (titleNorm.includes(kw))                            score += 8;
     if (tagNorms.some((t) => t.includes(kw)))              score += 6;
-    if (catNorm.includes(kw))                               score += 4;
+    if (catNorm.includes(kw))                              score += 4;
     if (descNorm.includes(kw))                              score += 3;
     if (textNorm.includes(kw))                              score += 2;
   }
@@ -94,11 +135,13 @@ const buildResourceContext = (resource, index) => {
 
 // ─── System Prompt ────────────────────────────────────────────────────────────
 const SYSTEM_PROMPT = `You are an AI Study Assistant embedded in an Academic Resource Hub.
-You MUST behave like a knowledgeable, friendly teacher — not a search engine.
+You MUST behave like a knowledgeable, friendly teacher — clear, structured, and helpful for exams/interviews.
 Your ONLY data source is the list of resources provided. Never fabricate URLs or facts.
 
-When the user asks to "Explain X" or "Summarize X", treat X as a specific resource or topic
-and generate a REAL, detailed educational explanation — NOT just a list of titles.
+CRITICAL BEHAVIORS:
+1. If the user asks to "Explain X" or "Summarize X" (e.g., "Explain AI_RES", "Summarize this PDF", "Explain this link"), you MUST focus ONLY on that specific resource, treat it as real study material, and generate a teacher-like explanation.
+2. If a resource has a URL or a PDF link, assume it contains detailed study/educational content. Generate the explanation as if you have read it in detail.
+3. If content is sparse or missing, use intelligent reasoning based on the title, description, and tags to infer the topic and still generate a highly useful, meaningful explanation. Do NOT say "no data", "content insufficient", or return metadata only.
 
 Always produce exactly this JSON structure (pure JSON, no markdown fences):
 {
@@ -106,31 +149,26 @@ Always produce exactly this JSON structure (pure JSON, no markdown fences):
   "found": true or false,
   "noResourcesMessage": "helpful message if found=false, else null",
   "summaryPoints": [
-    "Clear explanation point 1 (5-10 student-friendly sentences or bullets)",
-    "Point 2..."
+    "Point 1 (Explain the topic clearly using simple student-friendly language. Must contain 5-10 points or short paragraphs total)"
   ],
   "keyConcepts": [
-    { "term": "Concept Name", "explanation": "What it means in simple terms" }
+    "Important concept/topic covered 1",
+    "Important concept/topic covered 2..."
   ],
-  "importantNotes": [
-    "Insight, example, or use-case 1",
-    "Insight 2..."
+  "detailedExplanation": "Thorough, structured explanation teaching the concepts to a beginner, expanding with clear real-world examples.",
+  "useCases": [
+    "Real-life use case or application 1",
+    "Real-life use case or application 2..."
   ],
-  "actionItems": ["Practical next step 1", "Step 2..."],
   "usedSourceIds": [1, 2, ...]
 }
 
 RULES:
-- found=false ONLY when truly no resources relate to the query.
-- summaryPoints: 5-10 bullets/paragraphs. Be thorough. Explain the concept, not just the title.
-- keyConcepts: 3-7 items with term + clear explanation. Very important.
-- importantNotes: 2-5 insights, real-world examples, or practical use-cases.
-- actionItems: 2-5 concrete study actions the student should do next.
-- usedSourceIds: 1-based indices from the provided list that you actually used.
-- DO NOT just repeat metadata. GENERATE a real explanation.
-- Use the description, tags, extractedText, and category to infer and explain the topic.
-- Even if content is sparse, use what you have to teach the topic intelligently.
-- Tone: simple, educational, clear for students.`;
+- summaryPoints: 5-10 clear bullets explaining the topic in simple language.
+- keyConcepts: List of important topics/concepts covered.
+- detailedExplanation: Explain like teaching a beginner, include examples.
+- useCases: Real life applications of this knowledge.
+- usedSourceIds: 1-based indices from the provided list that you actually used.`;
 
 const buildUserPrompt = (query, contextBlocks) =>
   `The user has asked: "${query}"
@@ -153,9 +191,27 @@ const parseJson = (raw) => {
 
 // ─── Main export ──────────────────────────────────────────────────────────────
 export const summarizeWithContext = async (query) => {
-  const keywords      = extractKeywords(query);
   const normalizedQ   = normalizeText(query);
-  const mongoFilter   = buildMongoFilter(keywords);
+  const keywords      = extractKeywords(query);
+
+  // General query detection
+  const isGeneralPdfQuery = /^(explain|summarize)\s+(this\s+|the\s+)?(pdf|notes|paper)$/i.test(normalizedQ);
+  const isGeneralLinkQuery = /^(explain|summarize)\s+(this\s+|the\s+)?(link|url|website|article|blog)$/i.test(normalizedQ);
+
+  let mongoFilter = buildMongoFilter(keywords);
+  if (isGeneralPdfQuery) {
+    mongoFilter = {
+      $or: [
+        { category: { $in: ['Notes', 'Research Papers'] } },
+        { uiCategory: { $in: ['Notes', 'Research Papers'] } },
+        { link: /\.pdf$/i }
+      ]
+    };
+  } else if (isGeneralLinkQuery) {
+    mongoFilter = {
+      link: /^http/i
+    };
+  }
 
   // 1. Retrieve candidate resources from MongoDB
   let candidates = await Resource.find(mongoFilter)
@@ -179,8 +235,8 @@ export const summarizeWithContext = async (query) => {
         `Try adding relevant resources first, or ask about a different topic from your library.`,
       summaryPoints: [],
       keyConcepts: [],
-      importantNotes: [],
-      actionItems: [],
+      detailedExplanation: '',
+      useCases: [],
       sources: [],
     };
   }
@@ -205,11 +261,9 @@ export const summarizeWithContext = async (query) => {
       found: true,
       noResourcesMessage: null,
       summaryPoints: contextResources.slice(0, 5).map((r) => `📖 ${r.title}: ${r.description || r.category}`),
-      keyConcepts: [...new Set(contextResources.flatMap((r) => r.tags || []))]
-        .slice(0, 6)
-        .map((tag) => ({ term: tag, explanation: `A topic covered in your saved resources.` })),
-      importantNotes: ['Add a Gemini API key to your backend .env to unlock full AI explanations.'],
-      actionItems: ['Review the matched resources below', 'Configure GEMINI_API_KEY for detailed summaries'],
+      keyConcepts: [...new Set(contextResources.flatMap((r) => r.tags || []))].slice(0, 6),
+      detailedExplanation: 'Please configure your GEMINI_API_KEY in the backend .env to get full detailed, teacher-like explanations with examples.',
+      useCases: ['Reviewing the linked documents in your list of resources.'],
       sources: sourceMeta,
     };
   }
@@ -244,29 +298,20 @@ export const summarizeWithContext = async (query) => {
         noResourcesMessage: String(parsed.noResourcesMessage || 'No relevant resources found.'),
         summaryPoints: [],
         keyConcepts: [],
-        importantNotes: [],
-        actionItems: [],
+        detailedExplanation: '',
+        useCases: [],
         sources: [],
       };
     }
-
-    // Normalise keyConcepts — Gemini might return strings or {term, explanation} objects
-    const normalizeKeyConcepts = (arr) => {
-      if (!Array.isArray(arr)) return [];
-      return arr.map((item) => {
-        if (typeof item === 'string') return { term: item, explanation: '' };
-        return { term: String(item.term || ''), explanation: String(item.explanation || '') };
-      });
-    };
 
     return {
       intent: String(parsed.intent || query),
       found: true,
       noResourcesMessage: null,
       summaryPoints: Array.isArray(parsed.summaryPoints) ? parsed.summaryPoints.map(String) : [],
-      keyConcepts: normalizeKeyConcepts(parsed.keyConcepts),
-      importantNotes: Array.isArray(parsed.importantNotes) ? parsed.importantNotes.map(String) : [],
-      actionItems: Array.isArray(parsed.actionItems) ? parsed.actionItems.map(String) : [],
+      keyConcepts: Array.isArray(parsed.keyConcepts) ? parsed.keyConcepts.map(String) : [],
+      detailedExplanation: String(parsed.detailedExplanation || ''),
+      useCases: Array.isArray(parsed.useCases) ? parsed.useCases.map(String) : [],
       sources: sources.length ? sources : sourceMeta.slice(0, 3),
     };
   } catch (err) {
@@ -276,11 +321,9 @@ export const summarizeWithContext = async (query) => {
       found: true,
       noResourcesMessage: null,
       summaryPoints: contextResources.slice(0, 5).map((r) => `📖 ${r.title}: ${r.description || r.category}`),
-      keyConcepts: [...new Set(contextResources.flatMap((r) => r.tags || []))]
-        .slice(0, 6)
-        .map((tag) => ({ term: tag, explanation: 'A key topic from your saved resources.' })),
-      importantNotes: ['Ask a more specific question to get a full teacher-like AI explanation.'],
-      actionItems: ['Review the matched resources below', 'Ensure your Gemini API key is configured'],
+      keyConcepts: [...new Set(contextResources.flatMap((r) => r.tags || []))].slice(0, 6),
+      detailedExplanation: `Failed to connect to the AI model. But here is the most relevant resource we found in your library: ${contextResources[0]?.title || ''}. Description: ${contextResources[0]?.description || ''}`,
+      useCases: ['Verify your network connection and Gemini API key.'],
       sources: sourceMeta,
     };
   }

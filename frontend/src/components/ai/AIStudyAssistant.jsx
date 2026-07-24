@@ -135,22 +135,22 @@ function SummaryResult({ result, onCopy, copied, onClear }) {
   const [showSources, setShowSources] = useState(true);
 
   // Safely normalise new schema fields
-  const summaryPoints    = Array.isArray(result.summaryPoints)    ? result.summaryPoints    : [];
-  const keyConcepts      = Array.isArray(result.keyConcepts)      ? result.keyConcepts      : [];
-  const importantNotes   = Array.isArray(result.importantNotes)   ? result.importantNotes   : [];
-  const actionItems      = Array.isArray(result.actionItems)      ? result.actionItems      : [];
+  const summaryPoints      = Array.isArray(result.summaryPoints)      ? result.summaryPoints      : [];
+  const keyConcepts        = Array.isArray(result.keyConcepts)        ? result.keyConcepts        : [];
+  const detailedExplanation = result.detailedExplanation || '';
+  const useCases           = Array.isArray(result.useCases)           ? result.useCases           : [];
 
   const fullText = [
     `🔍 ${result.intent}`,
     '',
-    summaryPoints.length   ? `📘 Summary:\n${summaryPoints.map((p) => `• ${p}`).join('\n')}`          : '',
-    keyConcepts.length     ? `\n🧠 Key Concepts:\n${keyConcepts.map((c) => `• ${c.term}: ${c.explanation}`).join('\n')}` : '',
-    importantNotes.length  ? `\n📌 Important Notes:\n${importantNotes.map((n) => `• ${n}`).join('\n')}`  : '',
-    actionItems.length     ? `\n✅ Action Items:\n${actionItems.map((a, i) => `${i+1}. ${a}`).join('\n')}` : '',
+    summaryPoints.length      ? `📘 Summary:\n${summaryPoints.map((p) => `• ${p}`).join('\n')}` : '',
+    keyConcepts.length        ? `\n🧠 Key Concepts:\n${keyConcepts.map((c) => `• ${c}`).join('\n')}` : '',
+    detailedExplanation       ? `\n📌 Detailed Explanation:\n${detailedExplanation}` : '',
+    useCases.length           ? `\n🎯 Use Cases / Applications:\n${useCases.map((u) => `• ${u}`).join('\n')}` : '',
   ].filter(Boolean).join('\n');
 
   return (
-    <div className="rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden">
+    <div className="rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden animate-fade-in">
       {/* Header strip */}
       <div className="flex items-center justify-between gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -184,7 +184,7 @@ function SummaryResult({ result, onCopy, copied, onClear }) {
               <span className="text-base">📘</span>
               <span className="text-[11px] font-black uppercase tracking-widest text-blue-600">Summary</span>
             </div>
-            <div className="rounded-xl bg-blue-50 border border-blue-100 p-3 space-y-1.5">
+            <div className="rounded-xl bg-blue-50 border border-blue-100 p-3.5 space-y-2">
               {summaryPoints.map((point, i) => (
                 <div key={i} className="flex items-start gap-2 text-[12px] leading-relaxed text-slate-700">
                   <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" />
@@ -202,54 +202,47 @@ function SummaryResult({ result, onCopy, copied, onClear }) {
               <span className="text-base">🧠</span>
               <span className="text-[11px] font-black uppercase tracking-widest text-indigo-600">Key Concepts</span>
             </div>
-            <div className="space-y-2">
+            <div className="flex flex-wrap gap-1.5">
               {keyConcepts.map((concept, i) => (
-                <div key={i} className="rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-2.5">
-                  <p className="text-[12px] font-bold text-indigo-800">{concept.term}</p>
-                  {concept.explanation && (
-                    <p className="text-[12px] text-slate-600 mt-0.5 leading-relaxed">{concept.explanation}</p>
-                  )}
-                </div>
+                <span
+                  key={i}
+                  className="rounded-full bg-indigo-50 border border-indigo-200 px-3 py-1 text-[11px] font-semibold text-indigo-700 shadow-sm"
+                >
+                  {concept}
+                </span>
               ))}
             </div>
           </div>
         )}
 
-        {/* 📌 Important Notes */}
-        {importantNotes.length > 0 && (
+        {/* 📌 Detailed Explanation */}
+        {detailedExplanation && (
           <div className="space-y-2">
             <div className="flex items-center gap-1.5">
               <span className="text-base">📌</span>
-              <span className="text-[11px] font-black uppercase tracking-widest text-amber-600">Important Notes</span>
+              <span className="text-[11px] font-black uppercase tracking-widest text-amber-600">Detailed Explanation</span>
             </div>
-            <div className="rounded-xl bg-amber-50 border border-amber-100 p-3 space-y-1.5">
-              {importantNotes.map((note, i) => (
-                <div key={i} className="flex items-start gap-2 text-[12px] leading-relaxed text-slate-700">
-                  <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-                  <span>{note}</span>
-                </div>
-              ))}
+            <div className="rounded-xl bg-amber-50/50 border border-amber-100 p-3.5 text-[12px] leading-relaxed text-slate-700 whitespace-pre-wrap">
+              {detailedExplanation}
             </div>
           </div>
         )}
 
-        {/* ✅ Action Items */}
-        {actionItems.length > 0 && (
+        {/* 🎯 Use Cases / Applications */}
+        {useCases.length > 0 && (
           <div className="space-y-2">
             <div className="flex items-center gap-1.5">
-              <ListChecks className="h-3.5 w-3.5 text-emerald-600" />
-              <span className="text-[11px] font-black uppercase tracking-widest text-emerald-600">Action Items</span>
+              <span className="text-base">🎯</span>
+              <span className="text-[11px] font-black uppercase tracking-widest text-emerald-600">Use Cases / Applications</span>
             </div>
-            <ul className="space-y-1.5">
-              {actionItems.map((action, i) => (
-                <li key={i} className="flex items-start gap-2 text-[12px] text-slate-700">
-                  <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[9px] font-black text-emerald-700">
-                    {i + 1}
-                  </span>
-                  {action}
-                </li>
+            <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-3.5 space-y-2">
+              {useCases.map((useCase, i) => (
+                <div key={i} className="flex items-start gap-2 text-[12px] leading-relaxed text-slate-700">
+                  <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                  <span>{useCase}</span>
+                </div>
               ))}
-            </ul>
+            </div>
           </div>
         )}
 
@@ -368,13 +361,13 @@ export default function AIStudyAssistant({ resources }) {
         summaryPoints: matched.length > 0
           ? matched.slice(0, 5).map((r) => `📖 ${r.title}: ${r.description || r.uiCategory || r.category}`)
           : [],
-        keyConcepts: [...new Set(matched.flatMap((r) => r.tags || []))]
-          .slice(0, 6)
-          .map((tag) => ({ term: tag, explanation: 'A topic from your saved resources.' })),
-        importantNotes: matched.length > 0
-          ? ['Running in offline mode — connect backend for full AI teacher-like explanations.']
+        keyConcepts: [...new Set(matched.flatMap((r) => r.tags || []))].slice(0, 6),
+        detailedExplanation: matched.length > 0
+          ? 'Running in offline mode — connect backend for full AI teacher-like explanations.'
+          : '',
+        useCases: matched.length > 0
+          ? ['Reviewing offline cache of saved resources.']
           : [],
-        actionItems: matched.length > 0 ? ['Review the matched resources below'] : [],
         sources: matched.slice(0, 5).map((r, i) => ({
           id: i + 1,
           title: r.title,
@@ -402,10 +395,10 @@ export default function AIStudyAssistant({ resources }) {
         intent: text,
         found: true,
         isGeneral: true,
-        summary: `This is an AI-generated response using general knowledge since no saved resources were found for "${text}".`,
-        keyPoints: [],
-        importantConcepts: [],
-        actionItems: ['Add resources about this topic to your hub for context-aware answers in the future.'],
+        summaryPoints: [`This is an AI-generated response using general knowledge since no saved resources were found for "${text}".`],
+        keyConcepts: [],
+        detailedExplanation: 'To get specific context-aware explanations, please add resources related to this topic to your collections.',
+        useCases: ['Use this assistant to learn about general concepts, or search for resources.'],
         sources: [],
       });
     } finally {
