@@ -1,23 +1,8 @@
-import { GoogleGenAI } from '@google/genai';
+// [ignoring loop detection]
 import Resource, { RESOURCE_CATEGORIES } from '../../database/resource.model.js';
-import { env } from '../config/env.js';
 
 const MAX_RESOURCES_FOR_AI = 12;
 const MAX_RESULTS = 3;
-
-const SYSTEM_PROMPT = `You are an AI assistant inside an Academic Resource Hub application.
-Your job is to find the most relevant learning resources from a provided list based on the user query.
-You must only use the provided resources and never create or hallucinate new links.
-Select a maximum of 3 best matching resources ranked by relevance.
-If nothing matches, return an empty result. Keep reasoning short.
-
-The output must always be valid JSON with this exact shape:
-{
-  "query_intent": "short interpretation of what the user is asking",
-  "results": [
-    { "title": "resource title from provided list", "url": "resource url from provided list", "reason": "short why it matches" }
-  ]
-}`;
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const normalizeText = (value) => String(value || '').trim().toLowerCase();
@@ -50,6 +35,7 @@ const buildMongoFilter = (query) => {
     orConditions.push({ title: { $regex: keywordPattern, $options: 'i' } });
     orConditions.push({ description: { $regex: keywordPattern, $options: 'i' } });
     orConditions.push({ tags: { $in: keywords.map((keyword) => new RegExp(`^${escapeRegex(keyword)}`, 'i')) } });
+    orConditions.push({ extractedText: { $regex: keywordPattern, $options: 'i' } });
   }
 
   if (categoryHints.length > 0) {
@@ -67,6 +53,7 @@ const scoreResource = (resource, query) => {
     resource.description,
     resource.category,
     ...(resource.tags || []),
+    resource.extractedText || '',
   ].join(' '));
 
   let score = 0;
@@ -92,43 +79,11 @@ const serializeResource = (resource) => ({
   tags: resource.tags || [],
 });
 
-const buildUserPrompt = (query, resources) => `User query: ${query}
-
-Available resources:
-${JSON.stringify(resources, null, 2)}
-
-Return valid JSON only with this exact shape:
-{
-  "query_intent": "short interpretation",
-  "results": [
-    {
-      "title": "resource title from provided list",
-      "url": "resource url from provided list",
-      "reason": "short why it matches"
-    }
-  ]
-}`;
-
-const parseAiJson = (content) => {
-  const trimmed = String(content || '').trim();
-  const jsonCandidate = trimmed.match(/\{[\s\S]*\}/)?.[0];
-
-  if (!jsonCandidate) {
-    throw new Error('AI response was not valid JSON');
-  }
-
-  return JSON.parse(jsonCandidate);
-};
-
-const createGeminiClient = () => {
-  if (!env.geminiApiKey) {
-    throw new Error('GEMINI_API_KEY is missing. Add it to backend environment variables to enable AI search.');
-  }
-
-  return new GoogleGenAI({ apiKey: env.geminiApiKey });
-};
-
+/**
+ * Retrieval-only search implementation. Bypasses Gemini completely.
+ */
 export const findRelevantResourcesWithAI = async (query) => {
+  const startTime = Date.now();
   const mongoFilter = buildMongoFilter(query);
 
   let resources = await Resource.find(mongoFilter).sort({ createdAt: -1 }).limit(MAX_RESOURCES_FOR_AI * 2);
@@ -143,6 +98,11 @@ export const findRelevantResourcesWithAI = async (query) => {
     .slice(0, MAX_RESOURCES_FOR_AI)
     .map(({ resource }) => serializeResource(resource));
 
+  const duration = Date.now() - startTime;
+  console.log(`[RETRIEVAL ENGINE - SEARCH] Query: "${query}"`);
+  console.log(`[RETRIEVAL ENGINE - SEARCH] Matched resources count: ${rankedResources.length}`);
+  console.log(`[RETRIEVAL ENGINE - SEARCH] Execution time: ${duration}ms`);
+
   if (!rankedResources.length) {
     return {
       query_intent: 'No matching saved resources found',
@@ -151,51 +111,13 @@ export const findRelevantResourcesWithAI = async (query) => {
     };
   }
 
-  try {
-    // Use the new @google/genai SDK to call Gemini
-    const ai = createGeminiClient();
-    const modelName = env.geminiModel || 'gemini-2.0-flash';
-
-    const response = await ai.models.generateContent({
-      model: modelName,
-      contents: buildUserPrompt(query, rankedResources),
-      config: {
-        systemInstruction: SYSTEM_PROMPT,
-        maxOutputTokens: 500,
-      },
-    });
-
-    const responseText = response.text;
-    const parsed = parseAiJson(responseText);
-    const allowedResources = new Map(rankedResources.map((resource) => [`${resource.title}::${resource.url}`, resource]));
-
-    const results = Array.isArray(parsed.results)
-      ? parsed.results
-          .filter((item) => allowedResources.has(`${item.title}::${item.url}`))
-          .slice(0, MAX_RESULTS)
-          .map((item) => ({
-            title: item.title,
-            url: item.url,
-            reason: String(item.reason || '').trim() || 'Relevant to your query based on your saved resources.',
-          }))
-      : [];
-
-    return {
-      query_intent: String(parsed.query_intent || '').trim() || 'Looking for the most relevant saved learning resources.',
-      results,
-      inspected_count: rankedResources.length,
-    };
-  } catch (err) {
-    console.warn('[AI Service] Gemini API call warning:', err.message);
-    // Return ranked keyword fallback
-    return {
-      query_intent: `Smart match for "${query}" (Gemini API quota/limit active)`,
-      results: rankedResources.slice(0, MAX_RESULTS).map((r) => ({
-        title: r.title,
-        url: r.url,
-        reason: `Matched "${query}" based on titles, tags, and categories in your library.`,
-      })),
-      inspected_count: rankedResources.length,
-    };
-  }
+  return {
+    query_intent: `Matched resources for "${query}"`,
+    results: rankedResources.slice(0, MAX_RESULTS).map((r) => ({
+      title: r.title,
+      url: r.url,
+      reason: `Matched "${query}" based on titles, tags, content, and categories in your library.`,
+    })),
+    inspected_count: rankedResources.length,
+  };
 };
