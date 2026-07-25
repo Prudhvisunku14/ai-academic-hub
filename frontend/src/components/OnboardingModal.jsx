@@ -120,7 +120,7 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
     setFormData((prev) => {
       const currentList = prev[field] || [];
       const exists = currentList.includes(item);
-      const updatedList = exists 
+      const updatedList = exists
         ? currentList.filter((val) => val !== item)
         : [...currentList, item];
       return { ...prev, [field]: updatedList };
@@ -198,8 +198,8 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
       >
         {/* Step Progress Bar Indicator */}
         <div className="w-full h-1.5 bg-slate-100">
-          <div 
-            className="h-full bg-gradient-to-r from-blue-600 to-indigo-600 transition-all duration-300" 
+          <div
+            className="h-full bg-gradient-to-r from-blue-600 to-indigo-600 transition-all duration-300"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
@@ -275,9 +275,8 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     placeholder="e.g. Alex Johnson"
-                    className={`h-11 w-full rounded-xl border bg-slate-50 px-4 text-xs font-medium text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 ${
-                      errors.name ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500/10' : 'border-slate-200'
-                    }`}
+                    className={`h-11 w-full rounded-xl border bg-slate-50 px-4 text-xs font-medium text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 ${errors.name ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500/10' : 'border-slate-200'
+                      }`}
                   />
                   {errors.name && <span className="text-[10px] text-rose-500 font-semibold block">{errors.name}</span>}
                 </label>
@@ -291,9 +290,8 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
                     value={formData.username}
                     onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                     placeholder="e.g. alex_j"
-                    className={`h-11 w-full rounded-xl border bg-slate-50 px-4 text-xs font-medium text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 ${
-                      errors.username ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500/10' : 'border-slate-200'
-                    }`}
+                    className={`h-11 w-full rounded-xl border bg-slate-50 px-4 text-xs font-medium text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 ${errors.username ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500/10' : 'border-slate-200'
+                      }`}
                   />
                   {errors.username && <span className="text-[10px] text-rose-500 font-semibold block">{errors.username}</span>}
                 </label>
@@ -306,9 +304,8 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     placeholder="e.g. alex@example.com"
-                    className={`h-11 w-full rounded-xl border bg-slate-50 px-4 text-xs font-medium text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 ${
-                      errors.email ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500/10' : 'border-slate-200'
-                    }`}
+                    className={`h-11 w-full rounded-xl border bg-slate-50 px-4 text-xs font-medium text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 ${errors.email ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500/10' : 'border-slate-200'
+                      }`}
                   />
                   {errors.email && <span className="text-[10px] text-rose-500 font-semibold block">{errors.email}</span>}
                 </label>
@@ -337,9 +334,8 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
                     value={formData.college}
                     onChange={(e) => setFormData({ ...formData, college: e.target.value })}
                     placeholder="e.g. Indian Institute of Technology Mandi"
-                    className={`h-11 w-full rounded-xl border bg-slate-50 px-4 text-xs font-medium text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 ${
-                      errors.college ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500/10' : 'border-slate-200'
-                    }`}
+                    className={`h-11 w-full rounded-xl border bg-slate-50 px-4 text-xs font-medium text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 ${errors.college ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500/10' : 'border-slate-200'
+                      }`}
                   />
                   {errors.college && <span className="text-[10px] text-rose-500 font-semibold block">{errors.college}</span>}
                 </label>
@@ -398,11 +394,10 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
                       key={topic}
                       type="button"
                       onClick={() => handleToggleItem('interests', topic)}
-                      className={`flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold transition-all duration-200 active:scale-95 ${
-                        isSelected
+                      className={`flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold transition-all duration-200 active:scale-95 ${isSelected
                           ? 'bg-blue-600 border-blue-600 text-white shadow-sm shadow-blue-500/20'
                           : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                      }`}
+                        }`}
                     >
                       {isSelected ? <Check className="h-3 w-3" /> : <PlusIcon />}
                       <span>{topic}</span>
@@ -432,16 +427,14 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
                       key={goal}
                       type="button"
                       onClick={() => handleToggleItem('learningGoals', goal)}
-                      className={`flex w-full items-center justify-between rounded-2xl border p-4 text-left text-xs font-bold transition-all duration-200 active:scale-[0.98] ${
-                        isSelected
+                      className={`flex w-full items-center justify-between rounded-2xl border p-4 text-left text-xs font-bold transition-all duration-200 active:scale-[0.98] ${isSelected
                           ? 'bg-blue-50/50 border-blue-500 text-blue-700 shadow-sm'
                           : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                      }`}
+                        }`}
                     >
                       <span>{goal}</span>
-                      <div className={`flex h-5 w-5 items-center justify-center rounded-full border transition-all ${
-                        isSelected ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300 bg-white'
-                      }`}>
+                      <div className={`flex h-5 w-5 items-center justify-center rounded-full border transition-all ${isSelected ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300 bg-white'
+                        }`}>
                         {isSelected && <Check className="h-3.5 w-3.5" />}
                       </div>
                     </button>
@@ -470,15 +463,13 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
                       key={platform}
                       type="button"
                       onClick={() => handleToggleItem('favoritePlatforms', platform)}
-                      className={`flex items-center gap-2.5 rounded-xl border p-3 text-left text-xs font-bold transition-all duration-200 active:scale-95 ${
-                        isSelected
+                      className={`flex items-center gap-2.5 rounded-xl border p-3 text-left text-xs font-bold transition-all duration-200 active:scale-95 ${isSelected
                           ? 'bg-blue-50/50 border-blue-500 text-blue-700 shadow-sm'
                           : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                      }`}
+                        }`}
                     >
-                      <div className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-all ${
-                        isSelected ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300 bg-white'
-                      }`}>
+                      <div className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-all ${isSelected ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300 bg-white'
+                        }`}>
                         {isSelected && <Check className="h-3 w-3" />}
                       </div>
                       <span className="truncate">{platform}</span>
@@ -508,16 +499,14 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
                       key={pref}
                       type="button"
                       onClick={() => handleToggleItem('aiPreferences', pref)}
-                      className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left text-xs font-bold transition-all duration-200 active:scale-[0.98] ${
-                        isSelected
+                      className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left text-xs font-bold transition-all duration-200 active:scale-[0.98] ${isSelected
                           ? 'bg-blue-50/50 border-blue-500 text-blue-700'
                           : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                      }`}
+                        }`}
                     >
                       <span>{pref}</span>
-                      <div className={`flex h-4.5 w-4.5 items-center justify-center rounded-full border transition-all ${
-                        isSelected ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300 bg-white'
-                      }`}>
+                      <div className={`flex h-4.5 w-4.5 items-center justify-center rounded-full border transition-all ${isSelected ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300 bg-white'
+                        }`}>
                         {isSelected && <Check className="h-3 w-3" />}
                       </div>
                     </button>
@@ -547,10 +536,10 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
                 <div className="text-xs text-slate-600 grid grid-cols-3 gap-y-1.5 gap-x-2">
                   <span className="font-bold">Username:</span>
                   <span className="col-span-2 text-slate-800 truncate">@{formData.username}</span>
-                  
+
                   <span className="font-bold">University:</span>
                   <span className="col-span-2 text-slate-800 truncate">{formData.college}</span>
-                  
+
                   <span className="font-bold">Degree:</span>
                   <span className="col-span-2 text-slate-800 truncate">{formData.fieldOfStudy}</span>
                 </div>

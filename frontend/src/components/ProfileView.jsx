@@ -11,9 +11,10 @@ import {
   CheckCircle2,
   Target,
   Laptop,
+  LogOut,
 } from 'lucide-react';
 
-export default function ProfileView({ resources, profile, onEditProfile }) {
+export default function ProfileView({ resources, profile, onEditProfile, onLogout }) {
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('academic_hub_dark') === 'true');
 
   const toggleDarkMode = () => {
@@ -174,6 +175,15 @@ export default function ProfileView({ resources, profile, onEditProfile }) {
           </button>
         </div>
       </div>
+
+      {/* Logout / Reset */}
+      <button
+        onClick={onLogout}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3.5 text-xs font-bold text-rose-600 hover:bg-rose-100 active:scale-[0.98] transition-all"
+      >
+        <LogOut className="h-4 w-4" />
+        Reset Onboarding / Logout
+      </button>
     </div>
   );
 }

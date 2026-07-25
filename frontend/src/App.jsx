@@ -105,6 +105,13 @@ export default function App() {
     setShowOnboarding(false);
   };
 
+  const handleLogout = () => {
+    setProfile(null);
+    localStorage.removeItem('academic_hub_profile');
+    localStorage.removeItem('academic_hub_onboarding_draft');
+    setShowOnboarding(true);
+  };
+
   const handleViewDoc = (resource) => {
     setDocModalResource(resource);
     setDocModalOpen(true);
@@ -295,6 +302,7 @@ export default function App() {
               resources={resources}
               profile={profile}
               onEditProfile={() => setShowOnboarding(true)}
+              onLogout={handleLogout}
             />
           )}
         </main>
