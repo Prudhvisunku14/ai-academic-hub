@@ -46,6 +46,11 @@ export default function AISearchResults({ result, loading, hasSearched }) {
       <div>
         <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">AI Interpretation</p>
         <h3 className="mt-1 text-sm font-bold tracking-tight text-slate-800">“{result.query_intent}”</h3>
+        {result.fallback && (
+          <p className="mt-2 text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+            AI ranking unavailable — showing best keyword matches from your library instead.
+          </p>
+        )}
       </div>
 
       <div className="space-y-3">

@@ -108,23 +108,6 @@ export default function ProfileView({ resources, profile, onEditProfile, onLogou
         </div>
       )}
 
-      {/* Learning Goals */}
-      {(profile?.learningGoals || []).length > 0 && (
-        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <Target className="h-4 w-4 text-rose-500" />
-            Learning Goals
-          </h3>
-          <div className="flex flex-wrap gap-1.5">
-            {profile.learningGoals.map((goal) => (
-              <span key={goal} className="rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700 border border-rose-100">
-                {goal}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Favorite Platforms */}
       {(profile?.favoritePlatforms || []).length > 0 && (
         <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm space-y-3">
@@ -136,23 +119,6 @@ export default function ProfileView({ resources, profile, onEditProfile, onLogou
             {profile.favoritePlatforms.map((p) => (
               <span key={p} className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 border border-emerald-100">
                 {p}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* AI Preferences */}
-      {(profile?.aiPreferences || []).length > 0 && (
-        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <Sparkles className="h-4 w-4 text-violet-500" />
-            AI Preferences
-          </h3>
-          <div className="flex flex-wrap gap-1.5">
-            {profile.aiPreferences.map((pref) => (
-              <span key={pref} className="rounded-full bg-violet-50 px-3 py-1 text-xs font-bold text-violet-700 border border-violet-100">
-                {pref}
               </span>
             ))}
           </div>

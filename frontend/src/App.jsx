@@ -1,7 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
 import { AlertCircle, Plus } from 'lucide-react';
-import AISearchBox from './components/ai/AISearchBox';
-import AISearchResults from './components/ai/AISearchResults';
 import AIStudyAssistant from './components/ai/AIStudyAssistant';
 import BottomNavigation from './components/BottomNavigation';
 import Header from './components/Header';
@@ -12,6 +10,7 @@ import OnboardingModal from './components/OnboardingModal';
 import PDFNotesViewerModal from './components/PDFNotesViewerModal';
 import CollectionsView from './components/CollectionsView';
 import ProfileView from './components/ProfileView';
+import SavedResourcesView from './components/SavedResourcesView';
 import EmptyState from './components/EmptyState';
 import LoadingState from './components/LoadingState';
 import StatsPanel from './components/StatsPanel';
@@ -21,7 +20,7 @@ import { aiApi, profileApi } from './lib/api';
 import { CATEGORIES } from './lib/constants';
 
 export default function App() {
-  const { resources, loading, saving, error, createResource, updateResource, deleteResource } = useResources();
+  const { resources, loading, saving, error, createResource, updateResource, deleteResource, updateStatus, analyzeResource } = useResources();
   const [searchValue, setSearchValue] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [tagValue, setTagValue] = useState('');
@@ -258,43 +257,16 @@ export default function App() {
             />
           )}
 
-          {/* TAB 3: ASK AI & STUDY TOOLS */}
-          {activeTab === 'ai' && <AIStudyAssistant resources={resources} />}
 
-          {/* TAB 4: DASHBOARD & STATS */}
-          {activeTab === 'stats' && (
+          {/* TAB 3: ASK AI — uses existing RAG + Gemini fallback */}
+          {activeTab === 'ai' && (
             <div className="space-y-4">
-              {/* Detailed Metrics Panel */}
-              <StatsPanel resources={resources} />
-
-              {/* Category breakdown visual cards */}
-              <div className="mx-4 rounded-[20px] border border-slate-100 bg-white p-5 shadow-[0_4px_20px_-4px_rgba(148,163,184,0.06)] space-y-4">
-                <div>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Category Breakdown</h3>
-                  <p className="text-[10px] text-slate-400">Saved items per platform & category</p>
-                </div>
-                <div className="space-y-3">
-                  {CATEGORIES.map((cat) => {
-                    const count = resources.filter((r) => (r.uiCategory || r.category) === cat).length;
-                    if (count === 0) return null;
-                    return (
-                      <div key={cat} className="flex items-center justify-between border-b border-slate-50 pb-2 last:border-0 last:pb-0">
-                        <div className="flex items-center gap-2.5">
-                          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-50 border border-slate-100">
-                            <PlatformIcon category={cat} className="h-4 w-4" />
-                          </div>
-                          <span className="text-xs font-semibold text-slate-700">{cat}</span>
-                        </div>
-                        <span className="rounded-full bg-blue-50 border border-blue-100 px-2.5 py-0.5 text-[10px] font-bold text-blue-600">
-                          {count} item{count === 1 ? '' : 's'}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <AIStudyAssistant resources={resources} />
             </div>
           )}
+
+          {/* TAB 4: SAVED RESOURCES */}
+          {activeTab === 'saved' && <SavedResourcesView />}
 
           {/* TAB 5: USER PROFILE */}
           {activeTab === 'profile' && (
@@ -337,6 +309,8 @@ export default function App() {
             setDocModalOpen(false);
             setDocModalResource(null);
           }}
+          updateStatus={updateStatus}
+          analyzeResource={analyzeResource}
         />
 
         {/* User Onboarding Welcome Modal */}

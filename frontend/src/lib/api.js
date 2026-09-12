@@ -43,6 +43,21 @@ export const uploadApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fileData, fileName }),
     }),
+  uploadRagPdf: (file, title, studentId) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (title) {
+      formData.append('title', title);
+    }
+    if (studentId) {
+      formData.append('student_id', studentId);
+    }
+
+    return apiRequest(`${API_BASE_URL}/rag/upload`, {
+      method: 'POST',
+      body: formData,
+    });
+  },
 };
 
 export const aiApi = {
@@ -52,11 +67,29 @@ export const aiApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ query }),
     }),
-  summarize: (query) =>
-    apiRequest(`${API_BASE_URL}/ai/summarize`, {
+  queryRag: (question, documentId = null, studentId, systemPromptHint = '') =>
+    apiRequest(`${API_BASE_URL}/rag/query`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query }),
+      body: JSON.stringify({ question, documentId, student_id: studentId, systemPromptHint }),
+    }),
+  summarizeRag: (documentId, studentId, systemPromptHint = '') =>
+    apiRequest(`${API_BASE_URL}/rag/summarize`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ documentId, student_id: studentId, systemPromptHint }),
+    }),
+  generateQuizRag: (topic = '', count = 5, difficulty = 'Medium', documentId = null, studentId) =>
+    apiRequest(`${API_BASE_URL}/rag/quiz`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic, count, difficulty, documentId, student_id: studentId }),
+    }),
+  generateFlashcardsRag: (topic = '', count = 6, documentId = null, studentId) =>
+    apiRequest(`${API_BASE_URL}/rag/flashcards`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic, count, documentId, student_id: studentId }),
     }),
 };
 
@@ -79,6 +112,54 @@ export const resourceApi = {
     apiRequest(`${API_BASE_URL}/resources/${id}`, {
       method: 'DELETE',
     }),
+  updateStatus: (id, status, progressPercentage) =>
+    apiRequest(`${API_BASE_URL}/resources/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status, progressPercentage }),
+    }),
+  analyze: (id) =>
+    apiRequest(`${API_BASE_URL}/resources/${id}/analyze`, {
+      method: 'POST',
+    }),
+  checkDuplicate: (payload) =>
+    apiRequest(`${API_BASE_URL}/resources/check-duplicate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  getSimilar: (id) => apiRequest(`${API_BASE_URL}/resources/${id}/similar`),
+};
+
+export const flashcardApi = {
+  generate: (resourceId, count = 10, regenerate = false) =>
+    apiRequest(`${API_BASE_URL}/resources/${resourceId}/flashcards/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ count, regenerate }),
+    }),
+  getByResource: (resourceId) => apiRequest(`${API_BASE_URL}/resources/${resourceId}/flashcards`),
+  delete: (id) =>
+    apiRequest(`${API_BASE_URL}/resources/flashcards/${id}`, {
+      method: 'DELETE',
+    }),
+};
+
+export const quizApi = {
+  generate: (resourceId, count = 10, regenerate = false) =>
+    apiRequest(`${API_BASE_URL}/resources/${resourceId}/quiz/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ count, regenerate }),
+    }),
+  getByResource: (resourceId) => apiRequest(`${API_BASE_URL}/resources/${resourceId}/quiz`),
+  getById: (id) => apiRequest(`${API_BASE_URL}/resources/quizzes/${id}`),
+  submitAttempt: (quizId, answers) =>
+    apiRequest(`${API_BASE_URL}/resources/quizzes/${quizId}/attempt`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answers }),
+    }),
 };
 
 export const profileApi = {
@@ -90,4 +171,3 @@ export const profileApi = {
       body: JSON.stringify(payload),
     }),
 };
-

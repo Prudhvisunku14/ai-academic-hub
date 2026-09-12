@@ -154,6 +154,68 @@ const resourceSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       default: {},
     },
+
+    // ─── Resource Status Tracking ───────────────────────────
+    status: {
+      type: String,
+      enum: ['Saved', 'In Progress', 'Completed', 'Review Later'],
+      default: 'Saved',
+    },
+    startedAt: {
+      type: Date,
+      default: null,
+    },
+    completedAt: {
+      type: Date,
+      default: null,
+    },
+    lastReviewedAt: {
+      type: Date,
+      default: null,
+    },
+    progressPercentage: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100,
+    },
+
+    // ─── AI Auto-Tagging & Classification ────────────────────
+    aiSubject: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    aiTopics: {
+      type: [String],
+      default: [],
+    },
+    aiDifficulty: {
+      type: String,
+      enum: ['Beginner', 'Intermediate', 'Advanced', ''],
+      default: '',
+    },
+    aiContentType: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    aiTagsGenerated: {
+      type: Boolean,
+      default: false,
+    },
+
+    // ─── Duplicate Detection ──────────────────────────────────
+    normalizedUrl: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    contentHash: {
+      type: String,
+      default: '',
+      trim: true,
+    },
   },
   {
     timestamps: true,
@@ -167,6 +229,9 @@ resourceSchema.index({ category: 1, createdAt: -1 });
 resourceSchema.index({ platform: 1 });
 resourceSchema.index({ tags: 1 });
 resourceSchema.index({ resourceType: 1 });
+resourceSchema.index({ status: 1, createdAt: -1 });
+resourceSchema.index({ normalizedUrl: 1 });
+resourceSchema.index({ contentHash: 1 });
 
 const Resource = mongoose.model('Resource', resourceSchema);
 

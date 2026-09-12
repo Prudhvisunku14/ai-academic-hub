@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Sparkles, Check, GraduationCap, ArrowRight, ArrowLeft,
-  User, School, Target, Compass, Smile, Laptop
+  User, School, Compass, Smile, Laptop
 } from 'lucide-react';
 import { FIELDS_OF_STUDY, ACADEMIC_YEARS } from '../lib/constants';
 
@@ -21,17 +21,6 @@ const INTEREST_TOPICS = [
   'Interview Preparation',
 ];
 
-// Step categories/types for Step 5, 6, 7
-const LEARNING_GOAL_OPTIONS = [
-  'Save learning resources',
-  'Organize notes',
-  'Prepare for placements',
-  'Learn new technologies',
-  'Research',
-  'Exam preparation',
-  'AI-powered study assistant'
-];
-
 const FAVORITE_PLATFORM_OPTIONS = [
   'GitHub',
   'LinkedIn',
@@ -44,16 +33,6 @@ const FAVORITE_PLATFORM_OPTIONS = [
   'Research Papers',
   'Instagram',
   'Others'
-];
-
-const AI_PREFERENCE_OPTIONS = [
-  'Summarize resources',
-  'Explain difficult topics',
-  'Generate flashcards',
-  'Generate quizzes',
-  'Create revision notes',
-  'Recommend resources',
-  'Chat with my notes'
 ];
 
 export default function OnboardingModal({ isOpen, profile, onComplete }) {
@@ -70,9 +49,7 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
     fieldOfStudy: 'Computer Science',
     year: '3rd Year',
     interests: [],
-    learningGoals: [],
-    favoritePlatforms: [],
-    aiPreferences: []
+    favoritePlatforms: []
   });
 
   // Pre-populate if editing/profile exists
@@ -86,9 +63,7 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
         fieldOfStudy: profile.fieldOfStudy || 'Computer Science',
         year: profile.year || profile.academicYear || '3rd Year',
         interests: profile.interests || [],
-        learningGoals: profile.learningGoals || [],
-        favoritePlatforms: profile.favoritePlatforms || [],
-        aiPreferences: profile.aiPreferences || []
+        favoritePlatforms: profile.favoritePlatforms || []
       });
       // Start at Step 2 (skip Welcome page when editing)
       setStep(2);
@@ -187,8 +162,9 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
     setIsSubmitting(false);
   };
 
-  // Step Progress percentage
-  const progressPercent = (step / 8) * 100;
+  // Step Progress percentage (Total 6 steps)
+  const TOTAL_STEPS = 6;
+  const progressPercent = (step / TOTAL_STEPS) * 100;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-md animate-fade-in">
@@ -211,7 +187,7 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
               {step}
             </span>
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-              Step {step} of 8
+              Step {step} of {TOTAL_STEPS}
             </span>
           </div>
           {profile && (
@@ -408,44 +384,8 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
             </div>
           )}
 
-          {/* STEP 5: LEARNING GOALS */}
+          {/* STEP 5: FAVORITE PLATFORMS */}
           {step === 5 && (
-            <div className="space-y-4 animate-slide-in">
-              <div>
-                <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
-                  <Target className="h-5 w-5 text-rose-500" />
-                  Learning Goals
-                </h3>
-                <p className="text-[11px] text-slate-400">What do you primarily want to use Academic Hub for?</p>
-              </div>
-
-              <div className="space-y-2 pt-2">
-                {LEARNING_GOAL_OPTIONS.map((goal) => {
-                  const isSelected = formData.learningGoals.includes(goal);
-                  return (
-                    <button
-                      key={goal}
-                      type="button"
-                      onClick={() => handleToggleItem('learningGoals', goal)}
-                      className={`flex w-full items-center justify-between rounded-2xl border p-4 text-left text-xs font-bold transition-all duration-200 active:scale-[0.98] ${isSelected
-                          ? 'bg-blue-50/50 border-blue-500 text-blue-700 shadow-sm'
-                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                        }`}
-                    >
-                      <span>{goal}</span>
-                      <div className={`flex h-5 w-5 items-center justify-center rounded-full border transition-all ${isSelected ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300 bg-white'
-                        }`}>
-                        {isSelected && <Check className="h-3.5 w-3.5" />}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* STEP 6: FAVORITE PLATFORMS */}
-          {step === 6 && (
             <div className="space-y-4 animate-slide-in">
               <div>
                 <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
@@ -480,44 +420,8 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
             </div>
           )}
 
-          {/* STEP 7: AI PREFERENCES */}
-          {step === 7 && (
-            <div className="space-y-4 animate-slide-in">
-              <div>
-                <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
-                  <Sparkles className="h-5 w-5 text-violet-500 animate-pulse" />
-                  AI Preferences
-                </h3>
-                <p className="text-[11px] text-slate-400">How would you like AI to help you?</p>
-              </div>
-
-              <div className="space-y-2 pt-2">
-                {AI_PREFERENCE_OPTIONS.map((pref) => {
-                  const isSelected = formData.aiPreferences.includes(pref);
-                  return (
-                    <button
-                      key={pref}
-                      type="button"
-                      onClick={() => handleToggleItem('aiPreferences', pref)}
-                      className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left text-xs font-bold transition-all duration-200 active:scale-[0.98] ${isSelected
-                          ? 'bg-blue-50/50 border-blue-500 text-blue-700'
-                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                        }`}
-                    >
-                      <span>{pref}</span>
-                      <div className={`flex h-4.5 w-4.5 items-center justify-center rounded-full border transition-all ${isSelected ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300 bg-white'
-                        }`}>
-                        {isSelected && <Check className="h-3 w-3" />}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* STEP 8: FINISH */}
-          {step === 8 && (
+          {/* STEP 6: FINISH */}
+          {step === 6 && (
             <div className="text-center py-8 space-y-6 animate-slide-in">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 border border-emerald-100 shadow-sm text-emerald-600 animate-bounce">
                 <Smile className="h-9 w-9" />
@@ -565,7 +469,7 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
           )}
 
           {/* Next / Finish Action button */}
-          {step < 8 ? (
+          {step < TOTAL_STEPS ? (
             <button
               type="button"
               onClick={handleNext}
@@ -591,7 +495,7 @@ export default function OnboardingModal({ isOpen, profile, onComplete }) {
   );
 }
 
-// Simple helper icon components
+// Simple helper icon component
 function PlusIcon() {
   return (
     <svg className="h-3 w-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">

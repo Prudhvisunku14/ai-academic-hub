@@ -207,6 +207,12 @@ npm run seed
 
 - `GET /api/health`
 
+### AI Study Assistant
+
+- `POST /api/pdfs/upload` - Upload a PDF and ingest it into the RAG pipeline
+- `POST /api/assistant/ask` - Ask a question grounded in uploaded PDFs
+- `POST /api/assistant/summarize` - Summarize one uploaded PDF
+
 ---
 
 ## Backend Deployment Guide

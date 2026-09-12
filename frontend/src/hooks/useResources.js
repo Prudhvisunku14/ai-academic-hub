@@ -62,6 +62,33 @@ export function useResources() {
     }
   }, []);
 
+  const updateStatus = useCallback(async (id, status, progressPercentage) => {
+    setError('');
+    try {
+      const response = await resourceApi.updateStatus(id, status, progressPercentage);
+      setResources((current) => current.map((item) => (item.id === id ? response.data : item)));
+      return response.data;
+    } catch (err) {
+      setError(err.message || 'Failed to update resource status');
+      throw err;
+    }
+  }, []);
+
+  const analyzeResource = useCallback(async (id) => {
+    setError('');
+    try {
+      const response = await resourceApi.analyze(id);
+      const updatedResource = response.data?.resource || response.data;
+      if (updatedResource) {
+        setResources((current) => current.map((item) => (item.id === id ? updatedResource : item)));
+      }
+      return response.data;
+    } catch (err) {
+      setError(err.message || 'Failed to analyze resource');
+      throw err;
+    }
+  }, []);
+
   const deleteResource = useCallback(async (id) => {
     setSaving(true);
     setError('');
@@ -86,7 +113,9 @@ export function useResources() {
       createResource,
       updateResource,
       deleteResource,
+      updateStatus,
+      analyzeResource,
     }),
-    [resources, loading, saving, error, loadResources, createResource, updateResource, deleteResource],
+    [resources, loading, saving, error, loadResources, createResource, updateResource, deleteResource, updateStatus, analyzeResource],
   );
 }

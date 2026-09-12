@@ -49,15 +49,7 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-    learningGoals: {
-      type: [String],
-      default: [],
-    },
     favoritePlatforms: {
-      type: [String],
-      default: [],
-    },
-    aiPreferences: {
       type: [String],
       default: [],
     },

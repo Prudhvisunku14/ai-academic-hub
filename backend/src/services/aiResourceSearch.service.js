@@ -1,5 +1,6 @@
 // [ignoring loop detection]
 import Resource, { RESOURCE_CATEGORIES } from '../../database/resource.model.js';
+import { debugLog } from '../utils/debugLog.js';
 
 const MAX_RESOURCES_FOR_AI = 12;
 const MAX_RESULTS = 3;
@@ -85,16 +86,53 @@ const serializeResource = (resource) => ({
 export const findRelevantResourcesWithAI = async (query) => {
   const startTime = Date.now();
   const mongoFilter = buildMongoFilter(query);
+  const keywords = extractKeywords(query);
+
+  // #region agent log
+  debugLog({
+    location: 'aiResourceSearch.service.js:findRelevantResourcesWithAI:keywords',
+    message: 'Mongo filter built',
+    hypothesisId: 'D',
+    data: {
+      keywords,
+      filterOrCount: mongoFilter.$or?.length ?? 0,
+      emptyFilter: Object.keys(mongoFilter).length === 0,
+    },
+    runId: 'pre-fix',
+  });
+  // #endregion
 
   let resources = await Resource.find(mongoFilter).sort({ createdAt: -1 }).limit(MAX_RESOURCES_FOR_AI * 2);
+  let usedBroadFallback = false;
 
   if (!resources.length) {
+    usedBroadFallback = true;
     resources = await Resource.find().sort({ createdAt: -1 }).limit(MAX_RESOURCES_FOR_AI * 2);
   }
 
-  const rankedResources = resources
+  const scoredResources = resources
     .map((resource) => ({ resource, score: scoreResource(resource, query) }))
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => b.score - a.score);
+
+  // #region agent log
+  debugLog({
+    location: 'aiResourceSearch.service.js:findRelevantResourcesWithAI:scored',
+    message: 'Resources fetched and scored',
+    hypothesisId: 'D',
+    data: {
+      mongoMatchCount: resources.length,
+      usedBroadFallback,
+      topScores: scoredResources.slice(0, 3).map(({ resource, score }) => ({
+        id: String(resource._id),
+        title: resource.title,
+        score,
+      })),
+    },
+    runId: 'pre-fix',
+  });
+  // #endregion
+
+  const rankedResources = scoredResources
     .slice(0, MAX_RESOURCES_FOR_AI)
     .map(({ resource }) => serializeResource(resource));
 
@@ -113,6 +151,8 @@ export const findRelevantResourcesWithAI = async (query) => {
 
   return {
     query_intent: `Matched resources for "${query}"`,
+    source: 'mongodb_fallback',
+    fallback: true,
     results: rankedResources.slice(0, MAX_RESULTS).map((r) => ({
       title: r.title,
       url: r.url,

@@ -1,12 +1,12 @@
 import React from 'react';
-import { Library, Layers, Sparkles, BarChart3, User } from 'lucide-react';
+import { Library, Layers, Sparkles, Bookmark, User } from 'lucide-react';
 
 export default function BottomNavigation({ activeTab, setActiveTab }) {
   const navItems = [
     { id: 'library', label: 'Library', icon: Library },
     { id: 'collections', label: 'Collections', icon: Layers },
     { id: 'ai', label: 'Ask AI', icon: Sparkles },
-    { id: 'stats', label: 'Dashboard', icon: BarChart3 },
+    { id: 'saved', label: 'Saved', icon: Bookmark },
     { id: 'profile', label: 'Profile', icon: User },
   ];
 

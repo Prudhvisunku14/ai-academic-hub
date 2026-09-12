@@ -1,635 +1,592 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
-  Sparkles,
-  BrainCircuit,
-  Zap,
-  HelpCircle,
-  GraduationCap,
-  Copy,
-  Check,
-  AlertTriangle,
-  Info,
-  BookOpen,
-  Lightbulb,
-  ListChecks,
-  ExternalLink,
-  Search,
-  RotateCcw,
-  ChevronDown,
-  ChevronUp,
+  BrainCircuit, Sparkles, Send, Bookmark, BookmarkCheck, ChevronRight,
+  BookOpen, HelpCircle, Layers, CheckCircle2, RotateCcw, FileText, Download, Award
 } from 'lucide-react';
-import { aiApi } from '../../lib/api';
+import { aiApi, uploadApi } from '../../lib/api';
+import { getTemplate } from './templates';
+import { save as saveResponse, exportAsMarkdown } from '../../lib/savedResources';
+import AIResponseContainer from './AIResponseContainer';
+import FileDropzone from './FileDropzone';
+import TemplatePicker from './TemplatePicker';
+import { ResponseToolbar, LoadingSkeleton, ErrorBanner } from './UIExtras';
 
-// ─── Prompt suggestions ───────────────────────────────────────────────────────
-const PROMPT_SUGGESTIONS = [
-  'Summarize Operating Systems',
-  'Explain React Hooks',
-  'Summarize my AI notes',
-  'Give me interview tips',
-  'What DSA topics do I have?',
-  'Summarize my DBMS resources',
-  'Explain Web Development concepts',
-];
-
-// ─── Category badge colour map ────────────────────────────────────────────────
-const CATEGORY_COLORS = {
-  GitHub:        'bg-slate-800 text-slate-100',
-  LinkedIn:      'bg-blue-700 text-white',
-  GeeksforGeeks: 'bg-green-700 text-white',
-  YouTube:       'bg-red-600 text-white',
-  LeetCode:      'bg-orange-500 text-white',
-  Notes:         'bg-purple-600 text-white',
-  Documentation: 'bg-teal-600 text-white',
-  'Blog/Article':'bg-amber-600 text-white',
-  Other:         'bg-slate-500 text-white',
-};
-
-const categoryBadge = (cat) =>
-  CATEGORY_COLORS[cat] || 'bg-slate-500 text-white';
-
-// ─── Sub-components ───────────────────────────────────────────────────────────
-
-function SectionHeading({ icon: Icon, label, colour = 'text-slate-500' }) {
-  return (
-    <div className={`flex items-center gap-1.5 ${colour}`}>
-      <Icon className="h-3.5 w-3.5 shrink-0" />
-      <span className="text-[10px] font-black uppercase tracking-widest">{label}</span>
-    </div>
-  );
-}
-
-function BulletList({ items, colour = 'text-slate-700' }) {
-  return (
-    <ul className="space-y-1.5 pl-1">
-      {items.map((item, i) => (
-        <li key={i} className={`flex items-start gap-2 text-[12px] leading-relaxed ${colour}`}>
-          <span className="mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" />
-          <span>{item}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function SourceCard({ source }) {
-  return (
-    <a
-      href={source.url}
-      target="_blank"
-      rel="noreferrer"
-      className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 hover:bg-blue-50 hover:border-blue-200 transition-all group"
-    >
-      <div className="min-w-0">
-        <p className="text-[12px] font-bold text-slate-900 truncate group-hover:text-blue-700">
-          {source.title}
-        </p>
-        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-          <span className={`rounded-full px-2 py-0.5 text-[9px] font-extrabold ${categoryBadge(source.category)}`}>
-            {source.category}
-          </span>
-          {(source.tags || []).slice(0, 3).map((t) => (
-            <span key={t} className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[9px] font-semibold text-slate-600">
-              #{t}
-            </span>
-          ))}
-        </div>
-      </div>
-      <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400 group-hover:text-blue-600" />
-    </a>
-  );
-}
-
-function GeminiError({ message, sources, onClear }) {
-  return (
-    <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 space-y-3">
-      <div className="flex items-start gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-100">
-          <AlertTriangle className="h-5 w-5 text-rose-600" />
-        </div>
-        <div>
-          <p className="text-xs font-bold text-rose-900">AI Engine Unavailable</p>
-          <p className="text-[11px] text-rose-700 mt-0.5 leading-relaxed">{message}</p>
-        </div>
-      </div>
-      {sources && sources.length > 0 && (
-        <div className="space-y-1.5 pt-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-rose-500">Matched Resources (Browse manually)</p>
-          {sources.map((src) => <SourceCard key={src.id} source={src} />)}
-        </div>
-      )}
-      <button
-        onClick={onClear}
-        className="flex items-center gap-1.5 rounded-xl bg-rose-100 px-3 py-2 text-[11px] font-bold text-rose-800 hover:bg-rose-200 transition-colors"
-      >
-        <RotateCcw className="h-3 w-3" />
-        Try another query
-      </button>
-    </div>
-  );
-}
-
-function NoResourcesFound({ message, onUseGeneral, onClear }) {
-  return (
-    <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 space-y-3">
-      <div className="flex items-start gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100">
-          <AlertTriangle className="h-5 w-5 text-amber-600" />
-        </div>
-        <div>
-          <p className="text-xs font-bold text-amber-900">No Matching Resources Found</p>
-          <p className="text-[11px] text-amber-700 mt-0.5 leading-relaxed">{message}</p>
-        </div>
-      </div>
-      <div className="flex gap-2 pt-1">
-        <button
-          onClick={onClear}
-          className="flex items-center gap-1.5 rounded-xl bg-amber-100 px-3 py-2 text-[11px] font-bold text-amber-800 hover:bg-amber-200 transition-colors"
-        >
-          <RotateCcw className="h-3 w-3" />
-          Try another query
-        </button>
-        <button
-          onClick={onUseGeneral}
-          className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-blue-700 transition-colors"
-        >
-          <Sparkles className="h-3 w-3" />
-          Answer with general AI
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function SummaryResult({ result, onCopy, copied, onClear }) {
-  const [showSources, setShowSources] = useState(true);
-
-  // Safely normalise new schema fields
-  const summaryPoints      = Array.isArray(result.summaryPoints)      ? result.summaryPoints      : [];
-  const keyConcepts        = Array.isArray(result.keyConcepts)        ? result.keyConcepts        : [];
-  const detailedExplanation = result.detailedExplanation || '';
-  const useCases           = Array.isArray(result.useCases)           ? result.useCases           : [];
-
-  const fullText = [
-    `🔍 ${result.intent}`,
-    '',
-    summaryPoints.length      ? `📘 Summary:\n${summaryPoints.map((p) => `• ${p}`).join('\n')}` : '',
-    keyConcepts.length        ? `\n🧠 Key Concepts:\n${keyConcepts.map((c) => `• ${c}`).join('\n')}` : '',
-    detailedExplanation       ? `\n📌 Detailed Explanation:\n${detailedExplanation}` : '',
-    useCases.length           ? `\n🎯 Use Cases / Applications:\n${useCases.map((u) => `• ${u}`).join('\n')}` : '',
-  ].filter(Boolean).join('\n');
-
-  return (
-    <div className="rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden animate-fade-in">
-      {/* Header strip */}
-      <div className="flex items-center justify-between gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <BrainCircuit className="h-4 w-4 shrink-0 text-blue-100" />
-          <p className="text-[11px] font-bold text-white truncate">{result.intent}</p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={() => onCopy(fullText)}
-            className="flex items-center gap-1 rounded-lg bg-white/20 px-2 py-1 text-[10px] font-bold text-white hover:bg-white/30 transition-all"
-          >
-            {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-            {copied ? 'Copied!' : 'Copy'}
-          </button>
-          <button
-            onClick={onClear}
-            className="flex items-center gap-1 rounded-lg bg-white/20 px-2 py-1 text-[10px] font-bold text-white hover:bg-white/30 transition-all"
-          >
-            <RotateCcw className="h-3 w-3" />
-            New
-          </button>
-        </div>
-      </div>
-
-      <div className="p-4 space-y-5">
-
-        {/* 📘 Summary */}
-        {summaryPoints.length > 0 && (
-          <div className="space-y-2">
-            <div className="flex items-center gap-1.5">
-              <span className="text-base">📘</span>
-              <span className="text-[11px] font-black uppercase tracking-widest text-blue-600">Summary</span>
-            </div>
-            <div className="rounded-xl bg-blue-50 border border-blue-100 p-3.5 space-y-2">
-              {summaryPoints.map((point, i) => (
-                <div key={i} className="flex items-start gap-2 text-[12px] leading-relaxed text-slate-700">
-                  <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" />
-                  <span>{point}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* 🧠 Key Concepts */}
-        {keyConcepts.length > 0 && (
-          <div className="space-y-2">
-            <div className="flex items-center gap-1.5">
-              <span className="text-base">🧠</span>
-              <span className="text-[11px] font-black uppercase tracking-widest text-indigo-600">Key Concepts</span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {keyConcepts.map((concept, i) => (
-                <span
-                  key={i}
-                  className="rounded-full bg-indigo-50 border border-indigo-200 px-3 py-1 text-[11px] font-semibold text-indigo-700 shadow-sm"
-                >
-                  {concept}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* 📌 Detailed Explanation */}
-        {detailedExplanation && (
-          <div className="space-y-2">
-            <div className="flex items-center gap-1.5">
-              <span className="text-base">📌</span>
-              <span className="text-[11px] font-black uppercase tracking-widest text-amber-600">Detailed Explanation</span>
-            </div>
-            <div className="rounded-xl bg-amber-50/50 border border-amber-100 p-3.5 text-[12px] leading-relaxed text-slate-700 whitespace-pre-wrap">
-              {detailedExplanation}
-            </div>
-          </div>
-        )}
-
-        {/* 🎯 Use Cases / Applications */}
-        {useCases.length > 0 && (
-          <div className="space-y-2">
-            <div className="flex items-center gap-1.5">
-              <span className="text-base">🎯</span>
-              <span className="text-[11px] font-black uppercase tracking-widest text-emerald-600">Use Cases / Applications</span>
-            </div>
-            <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-3.5 space-y-2">
-              {useCases.map((useCase, i) => (
-                <div key={i} className="flex items-start gap-2 text-[12px] leading-relaxed text-slate-700">
-                  <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
-                  <span>{useCase}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Sources */}
-        {result.sources && result.sources.length > 0 && (
-          <div className="space-y-2 pt-1 border-t border-slate-100">
-            <button
-              onClick={() => setShowSources((v) => !v)}
-              className="flex w-full items-center justify-between text-left"
-            >
-              <SectionHeading
-                icon={Search}
-                label={`Sources Used (${result.sources.length})`}
-                colour="text-slate-500"
-              />
-              {showSources
-                ? <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
-                : <ChevronDown className="h-3.5 w-3.5 text-slate-400" />}
-            </button>
-            {showSources && (
-              <div className="space-y-2">
-                {result.sources.map((src) => (
-                  <SourceCard key={src.id} source={src} />
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ─── Study tool generators (flashcards / quiz / interview) ────────────────────
-function generateStudyTool(toolType, resources) {
-  if (toolType === 'flashcards') {
-    return {
-      type: 'flashcards',
-      cards: resources.slice(0, 5).map((r, i) => ({
-        id: i,
-        q: `Key Concept in "${r.title}":`,
-        a: r.description || `Core topics in ${r.category}: ${(r.tags || []).join(', ') || 'General concepts'}`,
-      })),
-    };
+function getStudentId() {
+  try {
+    const p = JSON.parse(localStorage.getItem('academic_hub_profile') || '{}');
+    if (p?.username) return String(p.username).trim().toLowerCase();
+    if (p?.email) return String(p.email).trim().toLowerCase();
+  } catch {}
+  let id = localStorage.getItem('academic_hub_anonymous_id');
+  if (!id) {
+    id = `guest_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem('academic_hub_anonymous_id', id);
   }
-  if (toolType === 'quiz') {
-    return {
-      type: 'quiz',
-      items: resources.slice(0, 4).map((r, i) => ({
-        id: i,
-        question: `What is the primary topic covered in "${r.title}"?`,
-        options: [r.uiCategory || r.category, 'General Knowledge', 'Database Systems', 'Other'],
-        correct: 0,
-      })),
-    };
-  }
-  if (toolType === 'interview') {
-    const topics = [...new Set(resources.map((r) => r.uiCategory || r.category))].slice(0, 4);
-    return {
-      type: 'interview',
-      questions: [
-        ...topics.map((t) => `Explain the core concepts you studied in ${t}.`),
-        'How would you apply the knowledge from your saved resources in a real project?',
-        'What are the most important data structures and algorithms from your DSA resources?',
-        'Walk me through a project idea inspired by your saved GitHub repositories.',
-      ].slice(0, 6),
-    };
-  }
-  return null;
+  return id;
 }
 
-// ─── Main Component ───────────────────────────────────────────────────────────
-export default function AIStudyAssistant({ resources }) {
+function ChatMessage({ message, onSaveResponse }) {
+  const isUser = message.role === 'user';
+
+  if (isUser) {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-blue-600 px-4 py-3 text-sm text-white shadow-sm">
+          <p className="leading-relaxed">{message.content}</p>
+          <p className="mt-1 text-[9px] text-blue-200">{message.time}</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 shadow-sm">
+          <BrainCircuit className="h-3.5 w-3.5 text-white" />
+        </div>
+        <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500">
+          AI Study Assistant · {message.time}
+        </span>
+      </div>
+
+      <AIResponseContainer
+        answer={message.content}
+        citations={message.citations}
+      />
+
+      <ResponseToolbar
+        onCopy={() => navigator.clipboard.writeText(message.content).catch(() => {})}
+        onReset={message.onReset}
+        onSave={() => onSaveResponse(message)}
+        onExport={() => {
+          const md = exportAsMarkdown({ title: message.question || 'AI Response', question: message.question || '', answer: message.content, createdAt: new Date().toISOString() });
+          const blob = new Blob([md], { type: 'text/markdown' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'ai-response.md';
+          a.click();
+          URL.revokeObjectURL(url);
+        }}
+        isSaved={message.saved}
+      />
+    </div>
+  );
+}
+
+export default function AIStudyAssistant() {
+  const [activeTab, setActiveTab] = useState('chat'); // 'chat' | 'summary' | 'quiz' | 'flashcards'
+  const [messages, setMessages] = useState([]);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
-  const [response, setResponse] = useState(null);   // structured summary result
-  const [toolResult, setToolResult] = useState(null); // flashcards / quiz / interview
-  const [copied, setCopied] = useState(false);
-  const [generalQuery, setGeneralQuery] = useState('');
-  const inputRef = useRef(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadedDocument, setUploadedDocument] = useState(null);
+  const [error, setError] = useState('');
+  const [templateId, setTemplateId] = useState('default');
+  const messagesEndRef = useRef(null);
 
-  const resetAll = () => {
-    setResponse(null);
-    setToolResult(null);
-    setQuery('');
-    setGeneralQuery('');
-    setTimeout(() => inputRef.current?.focus(), 100);
-  };
+  // Summary State
+  const [summaryData, setSummaryData] = useState(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
 
-  const handleAsk = async (userQuery) => {
-    const text = (userQuery || query).trim();
-    if (!text || text.length < 3) return;
+  // Quiz State
+  const [quizTopic, setQuizTopic] = useState('');
+  const [quizCount, setQuizCount] = useState(5);
+  const [quizDifficulty, setQuizDifficulty] = useState('Medium');
+  const [quizzes, setQuizzes] = useState([]);
+  const [userAnswers, setUserAnswers] = useState({});
+  const [quizLoading, setQuizLoading] = useState(false);
+  const [quizSubmitted, setQuizSubmitted] = useState(false);
 
-    setLoading(true);
-    setResponse(null);
-    setToolResult(null);
+  // Flashcards State
+  const [cardTopic, setCardTopic] = useState('');
+  const [flashcards, setFlashcards] = useState([]);
+  const [cardsLoading, setCardsLoading] = useState(false);
+  const [flippedCards, setFlippedCards] = useState({});
+  const [completedCards, setCompletedCards] = useState({});
 
+  const scrollToBottom = useCallback(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'chat') scrollToBottom();
+  }, [messages, loading, activeTab, scrollToBottom]);
+
+  const addMessage = useCallback((msg) => {
+    setMessages((prev) => [...prev, {
+      id: crypto.randomUUID(),
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      saved: false,
+      ...msg,
+    }]);
+  }, []);
+
+  const handleFile = useCallback(async (file) => {
+    setUploading(true);
+    setError('');
     try {
-      const apiRes = await aiApi.summarize(text);
-      if (apiRes?.data) {
-        setResponse(apiRes.data);
-      }
+      const result = await uploadApi.uploadRagPdf(file, file.name.replace(/\.[^/.]+$/, ''), getStudentId());
+      setUploadedDocument({ ...result, title: file.name });
     } catch (err) {
-      // Local keyword fallback when backend is down
-      const lowerQ = text.toLowerCase();
-      const matched = resources.filter((r) =>
-        [r.title, r.description, r.category, r.uiCategory, ...(r.tags || [])]
-          .join(' ').toLowerCase().includes(lowerQ)
-      );
-      setResponse({
-        intent: `Search for "${text}"`,
-        found: matched.length > 0,
-        noResourcesMessage: matched.length === 0
-          ? `No saved resources matched "${text}". Try adding relevant resources first.`
-          : null,
-        summaryPoints: matched.length > 0
-          ? matched.slice(0, 5).map((r) => `📖 ${r.title}: ${r.description || r.uiCategory || r.category}`)
-          : [],
-        keyConcepts: [...new Set(matched.flatMap((r) => r.tags || []))].slice(0, 6),
-        detailedExplanation: matched.length > 0
-          ? 'Running in offline mode — connect backend for full AI teacher-like explanations.'
-          : '',
-        useCases: matched.length > 0
-          ? ['Reviewing offline cache of saved resources.']
-          : [],
-        sources: matched.slice(0, 5).map((r, i) => ({
-          id: i + 1,
-          title: r.title,
-          url: r.link || r.url || '#',
-          category: r.uiCategory || r.category,
-          tags: r.tags || [],
-        })),
-      });
+      setError(err.message || 'PDF upload failed');
     } finally {
-      setLoading(false);
+      setUploading(false);
     }
-  };
+  }, []);
 
-  const handleGeneralAI = async () => {
-    const text = generalQuery || query;
-    if (!text) return;
+  const handleSubmit = useCallback(async (e) => {
+    e?.preventDefault();
+    const question = query.trim();
+    if (!question && !uploadedDocument?.document_id) return;
+
+    const docId = uploadedDocument?.document_id || uploadedDocument?.documentId;
+    const displayQuestion = question || 'Summarize this document';
+    const template = getTemplate(templateId);
+
     setLoading(true);
-    setResponse(null);
-    // Ask with a prefix that the AI can use general knowledge
+    setError('');
+    setQuery('');
+
+    addMessage({ role: 'user', content: displayQuestion });
+
     try {
-      const apiRes = await aiApi.summarize(`[general knowledge] ${text}`);
-      if (apiRes?.data) setResponse({ ...apiRes.data, isGeneral: true });
-    } catch {
-      setResponse({
-        intent: text,
-        found: true,
-        isGeneral: true,
-        summaryPoints: [`This is an AI-generated response using general knowledge since no saved resources were found for "${text}".`],
-        keyConcepts: [],
-        detailedExplanation: 'To get specific context-aware explanations, please add resources related to this topic to your collections.',
-        useCases: ['Use this assistant to learn about general concepts, or search for resources.'],
-        sources: [],
+      const result = await aiApi.queryRag(displayQuestion, docId || null, getStudentId(), template.systemPromptHint);
+      const answerText = result.answer || result.message || '';
+      const citations = result.citations || [];
+
+      addMessage({
+        role: 'assistant',
+        content: answerText,
+        citations,
+        question: displayQuestion,
+        documentId: docId,
+        templateId,
       });
+    } catch (err) {
+      setError(err.message || 'Something went wrong. Please try again.');
+      setMessages((prev) => prev.slice(0, -1));
     } finally {
       setLoading(false);
     }
+  }, [query, uploadedDocument, templateId, addMessage]);
+
+  const handleGenerateSummary = async () => {
+    setSummaryLoading(true);
+    setError('');
+    const docId = uploadedDocument?.document_id || uploadedDocument?.documentId;
+    try {
+      const res = await aiApi.summarizeRag(docId || null, getStudentId(), 'Generate complete 3-part structured summary');
+      setSummaryData(res);
+    } catch (err) {
+      setError(err.message || 'Failed to generate summary');
+    } finally {
+      setSummaryLoading(false);
+    }
   };
 
-  const handleStudyTool = (toolType) => {
-    setResponse(null);
-    const result = generateStudyTool(toolType, resources);
-    setToolResult(result);
+  const handleGenerateQuiz = async () => {
+    setQuizLoading(true);
+    setQuizSubmitted(false);
+    setUserAnswers({});
+    setError('');
+    const docId = uploadedDocument?.document_id || uploadedDocument?.documentId;
+    try {
+      const res = await aiApi.generateQuizRag(quizTopic, quizCount, quizDifficulty, docId || null, getStudentId());
+      setQuizzes(res.quizzes || []);
+    } catch (err) {
+      setError(err.message || 'Failed to generate quiz');
+    } finally {
+      setQuizLoading(false);
+    }
   };
 
-  const copyToClipboard = (text) => {
-    navigator.clipboard.writeText(text).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleGenerateFlashcards = async () => {
+    setCardsLoading(true);
+    setFlippedCards({});
+    setCompletedCards({});
+    setError('');
+    const docId = uploadedDocument?.document_id || uploadedDocument?.documentId;
+    try {
+      const res = await aiApi.generateFlashcardsRag(cardTopic, 6, docId || null, getStudentId());
+      setFlashcards(res.flashcards || []);
+    } catch (err) {
+      setError(err.message || 'Failed to generate flashcards');
+    } finally {
+      setCardsLoading(false);
+    }
   };
+
+  const handleSaveResponse = useCallback((msg) => {
+    saveResponse({
+      title: msg.question?.slice(0, 60) || 'AI Response',
+      question: msg.question || '',
+      answer: msg.content,
+      documentId: msg.documentId,
+      templateId: msg.templateId || 'default',
+      createdAt: new Date().toISOString(),
+    });
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msg.id ? { ...m, saved: true } : m)),
+    );
+  }, []);
+
+  const handleReset = useCallback(() => {
+    setMessages([]);
+    setError('');
+    setQuery('');
+  }, []);
+
+  const isEmpty = messages.length === 0 && !loading;
 
   return (
-    <div className="space-y-4 px-4 pb-6">
-
-      {/* ── Header Banner ─────────────────────────────────────────── */}
-      <div className="rounded-[24px] bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-600 p-5 text-white shadow-lg space-y-3">
-        <div className="flex items-center gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/20 backdrop-blur-md">
-            <BrainCircuit className="h-6 w-6 text-white" />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold tracking-tight">AI Study Assistant</h2>
-            <p className="text-[11px] text-blue-100">
-              Context-aware answers from <span className="font-bold text-white">your</span> saved resources only
-            </p>
+    <div className="flex flex-col gap-4 px-4 pb-6">
+      {/* ── Header ───────────────────────────────────────── */}
+      <div className="rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 p-5 text-white shadow-lg">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/20 backdrop-blur-md">
+              <BrainCircuit className="h-6 w-6 text-white" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold tracking-tight">AI Academic Study Assistant</h2>
+              <p className="text-[11px] text-blue-100">Upload notes, ask questions, generate summaries, quizzes & flashcards</p>
+            </div>
           </div>
         </div>
 
-        {/* Prompt chips */}
-        <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
-          {PROMPT_SUGGESTIONS.map((prompt) => (
+        {/* ── 4 Navigation Tabs ────────────────────────────────────────── */}
+        <div className="mt-4 flex items-center gap-2 border-t border-white/10 pt-3">
+          {[
+            { id: 'chat', label: 'Ask AI Chat', icon: BrainCircuit },
+            { id: 'summary', label: 'Summary Notes', icon: FileText },
+            { id: 'quiz', label: 'Generate Quiz', icon: HelpCircle },
+            { id: 'flashcards', label: 'Flashcards', icon: Layers },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
+                  active
+                    ? 'bg-white text-blue-700 shadow-sm'
+                    : 'bg-white/10 text-white hover:bg-white/20'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ── File dropzone ─────────────────────────────────── */}
+      <FileDropzone
+        onFile={handleFile}
+        uploadedDocument={uploadedDocument}
+        uploading={uploading}
+        onClear={() => { setUploadedDocument(null); setMessages([]); }}
+      />
+
+      {error && <ErrorBanner message={error} />}
+
+      {/* ── TAB 1: CHAT ────────────────────────────────────────────── */}
+      {activeTab === 'chat' && (
+        <>
+          <TemplatePicker selectedId={templateId} onSelect={setTemplateId} />
+
+          {!isEmpty && (
+            <div className="space-y-4">
+              {messages.map((msg) => (
+                <ChatMessage
+                  key={msg.id}
+                  message={{ ...msg, onReset: handleReset }}
+                  onSaveResponse={handleSaveResponse}
+                />
+              ))}
+              {loading && <LoadingSkeleton />}
+              <div ref={messagesEndRef} />
+            </div>
+          )}
+
+          {isEmpty && (
+            <div className="rounded-2xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 p-5 space-y-3">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">Suggested Questions</p>
+              <div className="grid grid-cols-1 gap-2">
+                {[
+                  uploadedDocument ? 'Summarize this PDF document' : 'Explain Backpropagation algorithm step by step',
+                  'What are key Data Structures & Algorithms concepts?',
+                  'Summarize my saved study resources and notes',
+                  'Explain operating system virtual memory paging',
+                ].map((suggestion, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setQuery(suggestion)}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-700/50 px-4 py-3 text-left text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 hover:border-blue-200 transition-all"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Sparkles className="h-3.5 w-3.5 text-blue-500" />
+                      {suggestion}
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="relative">
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={uploadedDocument ? 'Ask a question about this PDF...' : 'Ask any academic question or upload a document above...'}
+              disabled={loading}
+              className="h-14 w-full rounded-2xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 pl-4 pr-14 text-xs font-medium text-slate-800 dark:text-slate-200 placeholder:text-slate-400 shadow-sm outline-none focus:border-blue-400 transition-all"
+            />
             <button
-              key={prompt}
-              onClick={() => { setQuery(prompt); handleAsk(prompt); }}
-              className="shrink-0 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-semibold text-white backdrop-blur-sm border border-white/20 hover:bg-white/25 transition-all"
+              type="submit"
+              disabled={loading || (!query.trim() && !uploadedDocument?.document_id)}
+              className="absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm hover:bg-blue-700 disabled:opacity-40 transition-all"
             >
-              ✨ {prompt}
+              {loading ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <Send className="h-4 w-4" />}
             </button>
-          ))}
-        </div>
-      </div>
-
-      {/* ── Search Input ───────────────────────────────────────────── */}
-      <form
-        onSubmit={(e) => { e.preventDefault(); handleAsk(); }}
-        className="relative"
-      >
-        <input
-          ref={inputRef}
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Ask anything about your resources… e.g. &ldquo;Summarize my OS notes&rdquo;"
-          className="h-14 w-full rounded-2xl border border-slate-200 bg-white pl-4 pr-14 text-xs font-medium text-slate-800 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10"
-        />
-        <button
-          type="submit"
-          disabled={loading || query.trim().length < 3}
-          className="absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm hover:bg-blue-700 disabled:opacity-40 transition-all"
-        >
-          <Sparkles className="h-4 w-4" />
-        </button>
-      </form>
-
-      {/* ── Study Tool Buttons ─────────────────────────────────────── */}
-      <div className="grid grid-cols-3 gap-2">
-        {[
-          { type: 'flashcards', icon: Zap, label: 'Flashcards', colour: 'text-amber-500' },
-          { type: 'quiz',       icon: HelpCircle, label: 'Quiz', colour: 'text-indigo-500' },
-          { type: 'interview',  icon: GraduationCap, label: 'Interview', colour: 'text-emerald-500' },
-        ].map(({ type, icon: Icon, label, colour }) => (
-          <button
-            key={type}
-            onClick={() => handleStudyTool(type)}
-            className="flex flex-col items-center justify-center gap-1 p-3 rounded-2xl border border-slate-100 bg-white shadow-sm hover:border-blue-200 hover:shadow-md transition-all group"
-          >
-            <Icon className={`h-5 w-5 ${colour} group-hover:scale-110 transition-transform`} />
-            <span className="text-[11px] font-bold text-slate-800">{label}</span>
-          </button>
-        ))}
-      </div>
-
-      {/* ── Loading State ──────────────────────────────────────────── */}
-      {loading && (
-        <div className="rounded-2xl border border-slate-100 bg-white p-8 text-center space-y-3">
-          <div className="relative mx-auto h-10 w-10">
-            <Sparkles className="h-10 w-10 text-blue-400 animate-spin" />
-          </div>
-          <div>
-            <p className="text-xs font-bold text-slate-700">Retrieving your resources…</p>
-            <p className="text-[11px] text-slate-400 mt-0.5">AI is analysing only your relevant saved materials</p>
-          </div>
-        </div>
+          </form>
+        </>
       )}
 
-      {/* ── Summary Result ─────────────────────────────────────────── */}
-      {!loading && response && response.found && (
-        <SummaryResult
-          result={response}
-          onCopy={copyToClipboard}
-          copied={copied}
-          onClear={resetAll}
-        />
-      )}
-
-      {/* ── Gemini API Error ────────────────────────────────────────── */}
-      {!loading && response && !response.found && response.geminiUnavailable && (
-        <GeminiError
-          message={response.noResourcesMessage}
-          sources={response.sources}
-          onClear={resetAll}
-        />
-      )}
-
-      {/* ── No Resources Found ─────────────────────────────────────── */}
-      {!loading && response && !response.found && !response.geminiUnavailable && (
-        <NoResourcesFound
-          message={response.noResourcesMessage}
-          onClear={resetAll}
-          onUseGeneral={() => {
-            setGeneralQuery(query);
-            handleGeneralAI();
-          }}
-        />
-      )}
-
-      {/* ── Flashcards ─────────────────────────────────────────────── */}
-      {!loading && toolResult?.type === 'flashcards' && (
-        <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm space-y-3">
-          <SectionHeading icon={Zap} label="Study Flashcards" colour="text-amber-600" />
-          <div className="space-y-2.5">
-            {toolResult.cards.map((card) => (
-              <div key={card.id} className="rounded-xl border border-amber-100 bg-amber-50 p-3.5 space-y-1.5">
-                <p className="text-[12px] font-bold text-amber-800">{card.q}</p>
-                <p className="text-[12px] text-slate-700 leading-relaxed">{card.a}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── Quiz ───────────────────────────────────────────────────── */}
-      {!loading && toolResult?.type === 'quiz' && (
-        <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm space-y-3">
-          <SectionHeading icon={HelpCircle} label="Self-Assessment Quiz" colour="text-indigo-600" />
-          <div className="space-y-3">
-            {toolResult.items.map((item) => (
-              <div key={item.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
-                <p className="text-[12px] font-bold text-slate-900">{item.question}</p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {item.options.map((opt, i) => (
-                    <div
-                      key={opt}
-                      className={`rounded-lg p-2 text-[11px] font-semibold border ${
-                        i === item.correct
-                          ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                          : 'bg-white border-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {i === item.correct && '✓ '}{opt}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── Interview Questions ─────────────────────────────────────── */}
-      {!loading && toolResult?.type === 'interview' && (
-        <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm space-y-3">
+      {/* ── TAB 2: SUMMARY ─────────────────────────────────────────── */}
+      {activeTab === 'summary' && (
+        <div className="rounded-2xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <SectionHeading icon={GraduationCap} label="Interview Questions" colour="text-emerald-600" />
+            <div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Academic Summary Generator</h3>
+              <p className="text-xs text-slate-500">Generates executive summary, detailed notes, and exam highlights.</p>
+            </div>
             <button
-              onClick={() => copyToClipboard(toolResult.questions.join('\n'))}
-              className="flex items-center gap-1 text-[10px] font-bold text-blue-600 hover:underline"
+              type="button"
+              onClick={handleGenerateSummary}
+              disabled={summaryLoading}
+              className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-all"
             >
-              {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-              {copied ? 'Copied!' : 'Copy All'}
+              {summaryLoading ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <FileText className="h-4 w-4" />}
+              Generate Summary
             </button>
           </div>
-          <div className="space-y-2">
-            {toolResult.questions.map((q, i) => (
-              <div key={i} className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[9px] font-black text-emerald-700">
-                  {i + 1}
-                </span>
-                <p className="text-[12px] font-medium text-slate-800">{q}</p>
+
+          {summaryData && (
+            <div className="space-y-4 pt-2">
+              <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4 dark:border-blue-900/40 dark:bg-blue-950/20">
+                <h4 className="text-xs font-bold text-blue-700 dark:text-blue-300">📌 Executive Short Summary</h4>
+                <p className="mt-1 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{summaryData.short_summary}</p>
               </div>
-            ))}
+
+              <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+                <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">📖 Detailed Subject Notes</h4>
+                <ul className="mt-2 space-y-1.5 list-disc pl-4 text-xs text-slate-600 dark:text-slate-300">
+                  {summaryData.detailed_notes?.map((n, i) => (
+                    <li key={i}>{n}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-4 dark:border-amber-900/40 dark:bg-amber-950/20">
+                <h4 className="text-xs font-bold text-amber-700 dark:text-amber-300">🎯 High-Yield Exam Points</h4>
+                <ul className="mt-2 space-y-1.5 list-decimal pl-4 text-xs text-amber-900 dark:text-amber-200 font-medium">
+                  {summaryData.important_exam_points?.map((p, i) => (
+                    <li key={i}>{p}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── TAB 3: QUIZ ────────────────────────────────────────────── */}
+      {activeTab === 'quiz' && (
+        <div className="rounded-2xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Dynamic Quiz Generator</h3>
+              <p className="text-xs text-slate-500">Practice questions generated directly from your uploaded materials</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleGenerateQuiz}
+              disabled={quizLoading}
+              className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-all"
+            >
+              {quizLoading ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <HelpCircle className="h-4 w-4" />}
+              Generate Quiz
+            </button>
           </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <input
+              type="text"
+              value={quizTopic}
+              onChange={(e) => setQuizTopic(e.target.value)}
+              placeholder="Topic (e.g. Neural Networks)..."
+              className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-700 px-3 text-xs"
+            />
+            <select
+              value={quizCount}
+              onChange={(e) => setQuizCount(Number(e.target.value))}
+              className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-700 px-3 text-xs"
+            >
+              <option value={5}>5 Questions</option>
+              <option value={10}>10 Questions</option>
+              <option value={20}>20 Questions</option>
+            </select>
+            <select
+              value={quizDifficulty}
+              onChange={(e) => setQuizDifficulty(e.target.value)}
+              className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-700 px-3 text-xs"
+            >
+              <option value="Easy">Easy</option>
+              <option value="Medium">Medium</option>
+              <option value="Hard">Hard</option>
+            </select>
+          </div>
+
+          {quizzes.length > 0 && (
+            <div className="space-y-4 pt-3">
+              {quizzes.map((q, qIdx) => (
+                <div key={qIdx} className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
+                  <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{qIdx + 1}. {q.question}</p>
+                  <div className="grid grid-cols-1 gap-2">
+                    {q.options?.map((opt, optIdx) => {
+                      const isSelected = userAnswers[qIdx] === optIdx;
+                      const isCorrect = q.correctAnswer === optIdx;
+                      let btnClass = 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700';
+
+                      if (quizSubmitted) {
+                        if (isCorrect) btnClass = 'border-emerald-500 bg-emerald-50 text-emerald-800 font-bold';
+                        else if (isSelected) btnClass = 'border-rose-500 bg-rose-50 text-rose-800';
+                      } else if (isSelected) {
+                        btnClass = 'border-blue-500 bg-blue-50 text-blue-800 font-semibold';
+                      }
+
+                      return (
+                        <button
+                          key={optIdx}
+                          type="button"
+                          disabled={quizSubmitted}
+                          onClick={() => setUserAnswers((prev) => ({ ...prev, [qIdx]: optIdx }))}
+                          className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-left text-xs transition-all ${btnClass}`}
+                        >
+                          <span>{String.fromCharCode(65 + optIdx)}. {opt}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {quizSubmitted && (
+                    <div className="rounded-lg bg-slate-50 dark:bg-slate-700/50 p-3 text-[11px] text-slate-600 dark:text-slate-300">
+                      💡 <strong>Explanation:</strong> {q.explanation}
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              {!quizSubmitted && (
+                <button
+                  type="button"
+                  onClick={() => setQuizSubmitted(true)}
+                  className="w-full rounded-xl bg-emerald-600 py-3 text-xs font-bold text-white hover:bg-emerald-700 transition-all"
+                >
+                  Submit Quiz Answers
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── TAB 4: FLASHCARDS ───────────────────────────────────────── */}
+      {activeTab === 'flashcards' && (
+        <div className="rounded-2xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Interactive Study Flashcards</h3>
+              <p className="text-xs text-slate-500">Flip cards to reveal answers and track your revision progress</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleGenerateFlashcards}
+              disabled={cardsLoading}
+              className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-all"
+            >
+              {cardsLoading ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <Layers className="h-4 w-4" />}
+              Create Flashcards
+            </button>
+          </div>
+
+          <input
+            type="text"
+            value={cardTopic}
+            onChange={(e) => setCardTopic(e.target.value)}
+            placeholder="Flashcard Topic (e.g. Overfitting, Sorting Algorithms)..."
+            className="h-10 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-700 px-3 text-xs"
+          />
+
+          {flashcards.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+              {flashcards.map((card, idx) => {
+                const isFlipped = flippedCards[idx];
+                const isCompleted = completedCards[idx];
+
+                return (
+                  <div
+                    key={idx}
+                    className={`relative flex min-h-[160px] flex-col justify-between rounded-xl border p-4 transition-all ${
+                      isCompleted
+                        ? 'border-emerald-300 bg-emerald-50/40 dark:border-emerald-800 dark:bg-emerald-950/20'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-700/40'
+                    }`}
+                  >
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                        {card.category || 'Flashcard'} #{idx + 1}
+                      </span>
+                      <p className="mt-2 text-xs font-bold text-slate-800 dark:text-slate-100">
+                        {isFlipped ? card.answer : card.question}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 flex items-center justify-between border-t border-slate-200/60 pt-3 dark:border-slate-600/60">
+                      <button
+                        type="button"
+                        onClick={() => setFlippedCards((prev) => ({ ...prev, [idx]: !prev[idx] }))}
+                        className="text-[11px] font-semibold text-blue-600 hover:underline"
+                      >
+                        {isFlipped ? 'Show Question' : 'Flip to Answer'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCompletedCards((prev) => ({ ...prev, [idx]: !prev[idx] }))}
+                        className={`flex items-center gap-1 text-[11px] font-semibold ${
+                          isCompleted ? 'text-emerald-600' : 'text-slate-400 hover:text-emerald-600'
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {isCompleted ? 'Completed' : 'Mark Done'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>
   );
 }
+

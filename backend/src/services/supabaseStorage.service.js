@@ -2,14 +2,20 @@ import { createClient } from '@supabase/supabase-js';
 import { env } from '../config/env.js';
 import File from '../../database/file.model.js';
 
-let supabaseClient = null;
-const BUCKET_NAME = 'academic-files';
+let initAttempted = false;
 
 export const getSupabaseClient = () => {
-  if (!supabaseClient && env.supabaseUrl && env.supabaseSecretKey) {
-    supabaseClient = createClient(env.supabaseUrl, env.supabaseSecretKey, {
-      auth: { persistSession: false },
-    });
+  if (!supabaseClient && !initAttempted && env.supabaseUrl && env.supabaseSecretKey) {
+    try {
+      supabaseClient = createClient(env.supabaseUrl, env.supabaseSecretKey, {
+        auth: { persistSession: false },
+      });
+    } catch (err) {
+      console.warn('[Supabase Storage] Client init failed:', err.message);
+      supabaseClient = null;
+    } finally {
+      initAttempted = true;
+    }
   }
   return supabaseClient;
 };

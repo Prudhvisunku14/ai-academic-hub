@@ -67,9 +67,31 @@ export const extractTextFromPdf = async (source, title = 'Unnamed PDF') => {
       throw new Error('Unable to resolve PDF source to a valid buffer.');
     }
 
-    const parsedData = await pdfParse(buffer);
+    let parsedData = { numpages: 1, text: '' };
+    try {
+      parsedData = await pdfParse(buffer);
+    } catch (parseErr) {
+      console.warn('[PDF PROCESS: Parse Error] pdf-parse failed:', parseErr.message);
+      return {
+        text: '',
+        pages: 0,
+        success: false,
+        error: `Could not parse PDF text: ${parseErr.message}`,
+      };
+    }
+
     const pageCount = parsedData.numpages || 1;
-    const extractedText = parsedData.text || '';
+    const extractedText = (parsedData.text || '').trim();
+
+    if (!extractedText) {
+      console.warn('[PDF PROCESS: Warning] PDF contains no extractable text.');
+      return {
+        text: '',
+        pages: pageCount,
+        success: false,
+        error: 'This PDF contains no extractable text (it may be scanned or image-based).',
+      };
+    }
     
     console.log(`[PDF PROCESS: Text extracted] Successfully extracted text using pdf-parse.`);
     console.log(`[PDF PROCESS: Number of characters/pages extracted] Pages: ${pageCount}, Characters: ${extractedText.length}`);

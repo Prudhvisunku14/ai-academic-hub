@@ -2,6 +2,7 @@ import { body, validationResult } from 'express-validator';
 import asyncHandler from '../utils/asyncHandler.js';
 import { findRelevantResourcesWithAI } from '../services/aiResourceSearch.service.js';
 import { summarizeWithContext } from '../services/aiSummarize.service.js';
+import { debugLog } from '../utils/debugLog.js';
 
 export const aiSearchValidation = [
   body('query')
@@ -20,7 +21,33 @@ export const searchResourcesWithAI = asyncHandler(async (req, res) => {
     throw new Error(errors.array().map((item) => item.msg).join(', '));
   }
 
-  const result = await findRelevantResourcesWithAI(req.body.query);
+  const query = req.body.query;
+
+  // #region agent log
+  debugLog({
+    location: 'ai.controller.js:searchResourcesWithAI:entry',
+    message: 'AI search request received',
+    hypothesisId: 'A',
+    data: { queryLength: query?.length ?? 0 },
+    runId: 'pre-fix',
+  });
+  // #endregion
+
+  const result = await findRelevantResourcesWithAI(query);
+
+  // #region agent log
+  debugLog({
+    location: 'ai.controller.js:searchResourcesWithAI:exit',
+    message: 'AI search response ready',
+    hypothesisId: 'B',
+    data: {
+      resultCount: result?.results?.length ?? 0,
+      source: result?.source ?? 'unknown',
+      hasQueryIntent: Boolean(result?.query_intent),
+    },
+    runId: 'pre-fix',
+  });
+  // #endregion
 
   res.status(200).json({
     success: true,

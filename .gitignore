@@ -15,6 +15,11 @@ build/
 
 # Uploads (local files)
 backend/uploads/
+uploads/
+
+# Runtime artifacts
+*.log
+.cache/
 
 # Python
 __pycache__/

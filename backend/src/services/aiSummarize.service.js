@@ -136,13 +136,14 @@ export const summarizeWithContext = async (query) => {
   const searchKeywords = keywords.length > 0 ? keywords : [query.trim().toLowerCase()];
 
   // Build MongoDB query matching title, description, tags or PDF text
-  const regexes = searchKeywords.map((kw) => new RegExp(escapeRegex(kw), 'i'));
+  const keywordPattern = searchKeywords.map(escapeRegex).join('|');
+  const keywordRegex = new RegExp(keywordPattern, 'i');
   const mongoFilter = {
     $or: [
-      { title: { $in: regexes } },
-      { description: { $in: regexes } },
-      { tags: { $in: regexes } },
-      { extractedText: { $in: regexes } },
+      { title: keywordRegex },
+      { description: keywordRegex },
+      { tags: keywordRegex },
+      { extractedText: keywordRegex },
     ],
   };
 

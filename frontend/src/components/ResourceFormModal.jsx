@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Plus, Save, Upload, Link as LinkIcon, Image as ImageIcon, FileText, Loader2 } from 'lucide-react';
+import { X, Plus, Save, Upload, Link as LinkIcon, Image as ImageIcon, FileText, Loader2, AlertCircle, ExternalLink } from 'lucide-react';
 import { CATEGORIES, BACKEND_CATEGORY_MAP, detectPlatformFromUrl } from '../lib/constants';
-import { uploadApi } from '../lib/api';
+import { uploadApi, resourceApi } from '../lib/api';
 
 const initialValues = {
   title: '',
@@ -28,6 +28,11 @@ export default function ResourceFormModal({
   const [errors, setErrors] = useState({});
   const [isUploadingFile, setIsUploadingFile] = useState(false);
 
+  // Duplicate warning states
+  const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false);
+  const [duplicateCheckResult, setDuplicateCheckResult] = useState(null);
+  const [bypassCheck, setBypassCheck] = useState(false);
+
   const isEditing = useMemo(() => Boolean(resource?.id), [resource]);
 
   useEffect(() => {
@@ -48,11 +53,15 @@ export default function ResourceFormModal({
         notesContent: resource.notesContent || '',
       });
       setErrors({});
+      setDuplicateCheckResult(null);
+      setBypassCheck(false);
       return;
     }
 
     setFormValues(initialValues);
     setErrors({});
+    setDuplicateCheckResult(null);
+    setBypassCheck(false);
   }, [isOpen, resource]);
 
   const validate = () => {
@@ -128,7 +137,7 @@ export default function ResourceFormModal({
   };
 
   const handleSubmit = async (event) => {
-    event.preventDefault();
+    if (event) event.preventDefault();
 
     if (!validate()) return;
 
@@ -150,10 +159,146 @@ export default function ResourceFormModal({
       notesContent: formValues.notesContent,
     };
 
-    await onSubmit(payload);
+    // Skip duplicate check for edits or if already bypassed
+    if (isEditing || bypassCheck) {
+      await onSubmit(payload);
+      setDuplicateCheckResult(null);
+      setBypassCheck(false);
+      return;
+    }
+
+    try {
+      setIsCheckingDuplicate(true);
+      const dupRes = await resourceApi.checkDuplicate({
+        url: payload.link,
+        title: payload.title,
+        tags: String(payload.tags || '')
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean),
+      });
+
+      if (dupRes.isExact) {
+        setDuplicateCheckResult({ isExact: true, existing: dupRes.data?.existing, similar: [] });
+        return;
+      }
+
+      if (dupRes.data?.similar && dupRes.data.similar.length > 0) {
+        setDuplicateCheckResult({ isExact: false, existing: null, similar: dupRes.data.similar });
+        return;
+      }
+
+      // Proceed if no duplicate or similarity found
+      await onSubmit(payload);
+    } catch (err) {
+      console.warn('Duplicate check failed, saving anyway:', err);
+      await onSubmit(payload);
+    } finally {
+      setIsCheckingDuplicate(false);
+    }
   };
 
   if (!isOpen) return null;
+
+  // Duplicate Warning Overlay Card
+  if (duplicateCheckResult) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+        <div
+          className="w-full rounded-t-[24px] border border-slate-100 bg-white shadow-2xl p-6 sm:max-w-md sm:rounded-[24px] space-y-4 pb-safe animate-fadeIn"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="text-center space-y-2">
+            <div className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full ${
+              duplicateCheckResult.isExact ? 'bg-rose-50 text-rose-600 border border-rose-100' : 'bg-amber-50 text-amber-600 border border-amber-100'
+            }`}>
+              <AlertCircle className="h-6 w-6" />
+            </div>
+            <h3 className="text-base font-bold text-slate-900">
+              {duplicateCheckResult.isExact ? 'Duplicate Resource Detected' : 'Similar Resources Found'}
+            </h3>
+            <p className="text-xs leading-relaxed text-slate-500">
+              {duplicateCheckResult.isExact 
+                ? 'An exact match with the same URL or content already exists in your academic library.'
+                : 'We found similar resource(s) in your workspace that might cover the same topics.'}
+            </p>
+          </div>
+
+          <div className="space-y-2.5 max-h-48 overflow-y-auto pr-1">
+            {duplicateCheckResult.isExact && duplicateCheckResult.existing && (
+              <div className="p-3 bg-slate-50 border border-slate-150 rounded-xl text-xs space-y-1">
+                <span className="font-bold text-slate-850 block">{duplicateCheckResult.existing.title}</span>
+                <span className="text-[10px] text-slate-400 block truncate">{duplicateCheckResult.existing.link}</span>
+                <span className="inline-block bg-slate-200/80 text-slate-600 text-[9px] font-bold px-2.5 py-0.5 rounded-full mt-1.5 uppercase">
+                  {duplicateCheckResult.existing.category}
+                </span>
+              </div>
+            )}
+
+            {!duplicateCheckResult.isExact && duplicateCheckResult.similar.map((sim) => (
+              <div key={sim.id} className="p-3 bg-slate-50 border border-slate-150 rounded-xl text-xs flex justify-between items-start gap-3">
+                <div className="space-y-1 overflow-hidden">
+                  <span className="font-bold text-slate-800 block truncate">{sim.title}</span>
+                  <span className="inline-block bg-amber-50 text-amber-700 text-[9px] font-bold px-2 py-0.5 rounded-full">
+                    {sim.similarity}% match • {sim.category}
+                  </span>
+                </div>
+                <a
+                  href={sim.link}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-blue-600 font-bold hover:underline shrink-0 text-[11px] inline-flex items-center gap-0.5"
+                >
+                  View <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-col gap-2 pt-2">
+            {!duplicateCheckResult.isExact && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBypassCheck(true);
+                  // Timeout to let state apply, then call submit
+                  setTimeout(() => {
+                    handleSubmit();
+                  }, 20);
+                }}
+                className="h-11 w-full bg-blue-600 hover:bg-blue-700 text-white rounded-full text-xs font-bold shadow-md shadow-blue-500/10 transition-colors"
+              >
+                Save Anyway
+              </button>
+            )}
+
+            {duplicateCheckResult.isExact && duplicateCheckResult.existing && (
+              <a
+                href={duplicateCheckResult.existing.link}
+                target="_blank"
+                rel="noreferrer"
+                className="h-11 w-full bg-indigo-600 hover:bg-indigo-700 text-white rounded-full text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>Go to Existing Resource</span>
+              </a>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setDuplicateCheckResult(null);
+                setBypassCheck(false);
+              }}
+              className="h-11 w-full bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-full text-xs font-bold transition-colors"
+            >
+              Cancel & Edit
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -288,11 +433,23 @@ export default function ResourceFormModal({
           <div className="flex flex-col gap-2 pt-2">
             <button
               type="submit"
-              disabled={saving || isUploadingFile}
+              disabled={saving || isUploadingFile || isCheckingDuplicate}
               className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-blue-600 text-xs font-bold text-white shadow-md shadow-blue-500/20 hover:bg-blue-700 transition-colors disabled:opacity-75"
             >
-              <Save className="h-4 w-4" />
-              <span>{saving ? 'Saving...' : isEditing ? 'Update Resource' : 'Save Resource'}</span>
+              {saving || isCheckingDuplicate ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
+              <span>
+                {saving
+                  ? 'Saving...'
+                  : isCheckingDuplicate
+                  ? 'Checking duplicates...'
+                  : isEditing
+                  ? 'Update Resource'
+                  : 'Save Resource'}
+              </span>
             </button>
             <button
               type="button"
