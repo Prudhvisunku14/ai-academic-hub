@@ -11,6 +11,7 @@ class QueryRequestModel(BaseModel):
     student_id: str
     question: str
     document_id: str | None = None
+    system_prompt_hint: str = ""
 
 class SummaryRequestModel(BaseModel):
     student_id: str
@@ -36,7 +37,8 @@ async def query_endpoint(req: QueryRequestModel):
         res = run_rag_query(
             user_id=req.student_id,
             question=req.question,
-            document_id=req.document_id
+            document_id=req.document_id,
+            system_prompt_hint=req.system_prompt_hint,
         )
         return {
             "answer": res["answer"],

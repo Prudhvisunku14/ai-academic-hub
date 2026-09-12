@@ -104,6 +104,7 @@ export async function askQuestion({ studentId, question, documentId = null, syst
         student_id: studentId,
         question,
         document_id: documentId,
+        system_prompt_hint: systemPromptHint,
       },
       { timeout: 30000 }
     );
@@ -114,6 +115,9 @@ export async function askQuestion({ studentId, question, documentId = null, syst
 
     const doc = documentId ? pdfDocStore.get(documentId) : null;
     const docContext = doc?.text ? doc.text.slice(0, 12000) : '';
+    const responseMode = systemPromptHint
+      ? `\n\nResponse mode requested by the student: ${systemPromptHint}\nFollow it only when it does not conflict with factual accuracy.\n`
+      : '';
 
     // If Gemini API is available, use GeminiFlash / GeminiPro
     if (genAI) {
@@ -122,6 +126,7 @@ export async function askQuestion({ studentId, question, documentId = null, syst
         if (docContext) {
           prompt = `You are a world-class AI Academic Study Assistant helping a student.
 Use the following PDF document content to answer the student's question accurately, concisely, and with structured formatting (headings, bullet points, key takeaways, and code snippets if relevant).
+Start with a direct answer, explain the evidence from the document, and do not invent unsupported facts.${responseMode}
 
 --- DOCUMENT CONTENT ("${doc.title}") ---
 ${docContext}
@@ -138,7 +143,7 @@ Provide a helpful, highly structured response:`;
           }
 
           prompt = `You are a world-class AI Academic Assistant for college students.
-Answer the following study question with exceptional clarity, detailed markdown explanations, bullet points, key takeaways, and clear code examples if applicable.${libraryContext}
+Answer the following study question with exceptional clarity. Start with a direct answer, explain reasoning step by step when useful, and clearly state uncertainty instead of inventing facts. Use detailed markdown explanations, bullet points, key takeaways, and clear code examples if applicable.${responseMode}${libraryContext}
 
 Student's Question: ${question}
 

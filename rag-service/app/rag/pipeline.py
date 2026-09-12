@@ -7,7 +7,8 @@ def run_rag_query(
     user_id: str,
     question: str,
     document_id: str | None = None,
-    top_k: int = 5
+    top_k: int = 5,
+    system_prompt_hint: str = "",
 ) -> dict:
     """
     Executes grounded RAG query against user's documents strictly scoped by user_id.
@@ -38,7 +39,11 @@ def run_rag_query(
         )
 
     context_str = "\n\n".join(context_blocks)
-    prompt = build_prudhvi_prompt(question=question, context=context_str)
+    prompt = build_prudhvi_prompt(
+        question=question,
+        context=context_str,
+        system_prompt_hint=system_prompt_hint,
+    )
 
     llm_answer = generate_llm_response(prompt)
 
