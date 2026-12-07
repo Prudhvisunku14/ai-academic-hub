@@ -34,3 +34,11 @@ Thumbs.db
 # IDE
 .vscode/
 .idea/
+
+# Python / RAG
+.pytest_cache/
+rag-service/.cache/
+rag-service/.venv/
+*.egg-info/
+.npm-*.log
+.pip*.log
