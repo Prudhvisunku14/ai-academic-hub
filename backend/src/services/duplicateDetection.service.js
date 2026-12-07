@@ -71,10 +71,10 @@ function tokenSimilarity(a, b) {
  * @param {string} contentHash
  * @returns {Promise<object|null>} existing resource or null
  */
-export async function findExactDuplicate(url, contentHash) {
+export async function findExactDuplicate(owner, url, contentHash) {
   const normalized = normalizeUrl(url);
 
-  const query = { $or: [] };
+  const query = { owner, $or: [] };
   if (normalized) query.$or.push({ normalizedUrl: normalized });
   if (contentHash) query.$or.push({ contentHash });
 
@@ -92,9 +92,9 @@ export async function findExactDuplicate(url, contentHash) {
  * @param {number} threshold - minimum similarity % to consider a near-duplicate (default 65)
  * @returns {Promise<Array<{resource, similarity}>>}
  */
-export async function findSimilarResources(title, tags = [], excludeId = null, threshold = 65) {
+export async function findSimilarResources(owner, title, tags = [], excludeId = null, threshold = 65) {
   // Fetch a broad set of recent resources to compare against
-  const query = excludeId ? { _id: { $ne: excludeId } } : {};
+  const query = excludeId ? { owner, _id: { $ne: excludeId } } : { owner };
   const candidates = await Resource.find(query)
     .select('_id title description tags uiCategory category link createdAt')
     .sort({ createdAt: -1 })

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 
 const flashcardSchema = new mongoose.Schema(
   {
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     resourceId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Resource',
@@ -23,6 +24,7 @@ const flashcardSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    source: { type: mongoose.Schema.Types.Mixed, default: null },
     difficulty: {
       type: String,
       enum: ['Easy', 'Medium', 'Hard'],

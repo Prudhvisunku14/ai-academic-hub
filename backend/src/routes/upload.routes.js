@@ -1,32 +1,13 @@
 import { Router } from 'express';
 import multer from 'multer';
-import path from 'path';
-import fs from 'fs';
+import { env } from '../config/env.js';
 import { handleFileUpload } from '../controllers/upload.controller.js';
 
-const uploadDir = path.join(process.cwd(), 'uploads');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, uploadDir);
-  },
-  filename: (_req, file, cb) => {
-    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-    const ext = path.extname(file.originalname);
-    cb(null, `${file.fieldname}-${uniqueSuffix}${ext}`);
-  },
-});
-
-const upload = multer({
-  storage,
-  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB max file size limit
+export const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: env.maxUploadMb * 1024 * 1024, files: 1, fields: 10 },
 });
 
 const router = Router();
-
 router.post('/', upload.single('file'), handleFileUpload);
-
 export default router;

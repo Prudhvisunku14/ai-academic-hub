@@ -128,7 +128,7 @@ const calculateRelevanceScore = (resource, keywords, query) => {
  * Retrieval-only Summarize Service replacement
  * Finds matches, scores, and formats the output to fit the existing UI.
  */
-export const summarizeWithContext = async (query) => {
+export const summarizeWithContext = async (owner, query) => {
   const startTime = Date.now();
   
   // Extract search terms
@@ -148,7 +148,7 @@ export const summarizeWithContext = async (query) => {
   };
 
   // Perform search across the database
-  const candidates = await Resource.find(mongoFilter);
+  const candidates = await Resource.find({ ...mongoFilter, owner });
 
   // Score and sort matched candidates by relevance
   const scored = candidates
