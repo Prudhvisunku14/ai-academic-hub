@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-flash-latest"
     llm_timeout_seconds: int = 60
+    llm_provider: str = "gemini"  # "mock" is for the test environment only
 
     # MongoDB Atlas (durable source of truth for documents, chunks, embeddings)
     mongodb_uri: str = ""
@@ -56,11 +57,13 @@ class Settings(BaseSettings):
     def startup_errors(self) -> list[str]:
         """Configuration problems that must stop the service from starting in production."""
         errors = []
+        if self.is_production and self.llm_provider != "gemini":
+            errors.append("LLM_PROVIDER must be gemini in production")
         if not self.internal_api_token or len(self.internal_api_token) < 24:
             errors.append("INTERNAL_API_TOKEN must be set (>= 24 chars)")
         if not self.mongodb_uri:
             errors.append("MONGODB_URI is not set")
-        if not self.gemini_api_key:
+        if not self.gemini_api_key and self.llm_provider == "gemini":
             errors.append("GEMINI_API_KEY is not set")
         return errors
 

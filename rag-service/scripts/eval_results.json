@@ -1,0 +1,115 @@
+{
+  "embedding_model": "BAAI/bge-small-en-v1.5",
+  "chunk_size": 220,
+  "chunk_overlap": 40,
+  "min_relevance_score": 0.5,
+  "top_k": 5,
+  "rss_mb_before_model": 88.5,
+  "model_load_seconds": 10.41,
+  "rss_mb_after_model": 386.6,
+  "ingest_seconds_total": 0.62,
+  "rss_mb_after_ingest": 502.2,
+  "rss_mb_after_queries": 492.3,
+  "retrieval": {
+    "document/direct": {
+      "n": 10,
+      "recall@5": 1.0,
+      "precision@5": 0.2,
+      "mrr": 1.0,
+      "precision_after_threshold": 0.435,
+      "hit@1": 1.0
+    },
+    "document/paraphrase": {
+      "n": 9,
+      "recall@5": 1.0,
+      "precision@5": 0.2,
+      "mrr": 0.87,
+      "precision_after_threshold": 0.363,
+      "hit@1": 0.778
+    },
+    "library/direct": {
+      "n": 10,
+      "recall@5": 1.0,
+      "precision@5": 0.2,
+      "mrr": 1.0,
+      "precision_after_threshold": 0.435,
+      "hit@1": 1.0
+    },
+    "library/paraphrase": {
+      "n": 9,
+      "recall@5": 1.0,
+      "precision@5": 0.2,
+      "mrr": 0.87,
+      "precision_after_threshold": 0.348,
+      "hit@1": 0.778
+    },
+    "all": {
+      "n": 38,
+      "recall@5": 1.0,
+      "precision@5": 0.2,
+      "mrr": 0.939,
+      "precision_after_threshold": 0.397,
+      "hit@1": 0.895
+    }
+  },
+  "query_latency_ms_p50": 25.5,
+  "misses": [
+    {
+      "doc": "A",
+      "page": 2,
+      "kind": "paraphrase",
+      "scope": "document",
+      "q": "What substance removes heat from the Veldrin-7 reactor, and how many tanks hold it?",
+      "rank": 2
+    },
+    {
+      "doc": "A",
+      "page": 2,
+      "kind": "paraphrase",
+      "scope": "library",
+      "q": "What substance removes heat from the Veldrin-7 reactor, and how many tanks hold it?",
+      "rank": 2
+    },
+    {
+      "doc": "B",
+      "page": 3,
+      "kind": "paraphrase",
+      "scope": "document",
+      "q": "Who documented the orchid varieties between 1994 and 2011?",
+      "rank": 3
+    },
+    {
+      "doc": "B",
+      "page": 3,
+      "kind": "paraphrase",
+      "scope": "library",
+      "q": "Who documented the orchid varieties between 1994 and 2011?",
+      "rank": 3
+    }
+  ],
+  "calibration": {
+    "answerable_best_score_min": 0.5636,
+    "answerable_best_score_mean": 0.664,
+    "unanswerable_best_score_max": 0.5684,
+    "unanswerable_best_score_mean": 0.498,
+    "unanswerable_passing_threshold": 3,
+    "answerable_failing_threshold": 0
+  },
+  "pipeline_mock_llm": {
+    "answerable": 19,
+    "answered": 17,
+    "correct": 16,
+    "citation_page_correct": 16,
+    "unanswerable": 6,
+    "rejected": 6,
+    "calls": 25,
+    "answer_correctness": 0.842,
+    "citation_accuracy": 0.941,
+    "unsupported_rejection_rate": 1.0,
+    "llm": "mock (deterministic extractive; measures plumbing, not Gemini)"
+  },
+  "pipeline_live_gemini": {
+    "status": "not_run",
+    "reason": "run with --live N and GEMINI_API_KEY"
+  }
+}

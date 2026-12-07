@@ -9,7 +9,8 @@ const initialValues = {
   category: 'GitHub',
   description: '',
   tags: '',
-  fileData: null,
+  fileId: null,
+  ragWarning: '',
   fileUrl: '',
   fileName: '',
   fileSize: '',
@@ -45,7 +46,8 @@ export default function ResourceFormModal({
         category: resource.category || 'GitHub',
         description: resource.description || '',
         tags: (resource.tags || []).join(', '),
-        fileData: resource.fileData || null,
+        fileId: resource.fileId || null,
+        ragWarning: '',
         fileUrl: resource.fileUrl || resource.link || '',
         fileName: resource.fileName || '',
         fileSize: resource.fileSize || '',
@@ -97,43 +99,45 @@ export default function ResourceFormModal({
     });
   };
 
-  const handleFileUpload = (e, type) => {
+  const handleFileUpload = async (e, type) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = async () => {
-      if (type === 'document') {
-        try {
-          setIsUploadingFile(true);
-          const base64Data = reader.result;
-
-          // Upload to backend static storage
-          const uploadRes = await uploadApi.uploadFile(base64Data, file.name);
-
-          if (uploadRes && uploadRes.fileUrl) {
-            setFormValues((prev) => ({
-              ...prev,
-              fileData: base64Data,
-              fileUrl: uploadRes.fileUrl,
-              fileName: uploadRes.fileName,
-              fileSize: uploadRes.fileSize,
-              link: uploadRes.fileUrl, // Store real static HTTP URL
-              title: prev.title || file.name.replace(/\.[^/.]+$/, ''),
-              category: file.name.endsWith('.pdf') ? 'PDF Notes' : file.name.endsWith('.docx') ? 'DOCX Notes' : 'Notes',
-            }));
-          }
-        } catch (err) {
-          console.error('File upload failed:', err);
-          alert('Failed to upload file to backend server. Using local fallback.');
-        } finally {
-          setIsUploadingFile(false);
-        }
-      } else if (type === 'thumbnail') {
-        setFormValues((prev) => ({ ...prev, thumbnail: reader.result }));
+    if (type === 'thumbnail') {
+      if (file.size > 400 * 1024) {
+        alert('Cover image must be smaller than 400 KB.');
+        return;
       }
-    };
-    reader.readAsDataURL(file);
+      const reader = new FileReader();
+      reader.onload = () => setFormValues((prev) => ({ ...prev, thumbnail: reader.result }));
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    try {
+      setIsUploadingFile(true);
+      const uploadRes = await uploadApi.uploadFile(file);
+      const lower = file.name.toLowerCase();
+      setFormValues((prev) => ({
+        ...prev,
+        fileId: uploadRes.fileId,
+        fileUrl: uploadRes.fileUrl,
+        fileName: uploadRes.fileName,
+        fileSize: uploadRes.fileSize,
+        link: uploadRes.fileUrl,
+        title: prev.title || file.name.replace(/\.[^/.]+$/, ''),
+        category: lower.endsWith('.pdf') ? 'PDF Notes' : lower.endsWith('.docx') ? 'DOCX Notes' : 'Notes',
+        ragWarning: uploadRes.rag?.status === 'failed'
+          ? `Saved, but AI features (quiz, flashcards, Q&A) are unavailable for this file: ${uploadRes.rag.message}`
+          : '',
+      }));
+    } catch (err) {
+      console.error('File upload failed:', err);
+      alert(`File upload failed: ${err.message}`);
+    } finally {
+      setIsUploadingFile(false);
+    }
   };
 
   const handleSubmit = async (event) => {
@@ -154,7 +158,7 @@ export default function ResourceFormModal({
       fileUrl: formValues.fileUrl || formValues.link,
       fileName: formValues.fileName,
       fileSize: formValues.fileSize,
-      fileData: formValues.fileData,
+      fileId: formValues.fileId,
       thumbnail: formValues.thumbnail,
       notesContent: formValues.notesContent,
     };
@@ -393,7 +397,7 @@ export default function ResourceFormModal({
                   ? 'PDF Uploaded ✓'
                   : 'Upload PDF/Doc'}
               </span>
-              <input type="file" accept=".pdf,.docx,.doc,.md,.txt" onChange={(e) => handleFileUpload(e, 'document')} className="hidden" />
+              <input type="file" accept=".pdf,.docx,.md,.txt" onChange={(e) => handleFileUpload(e, 'document')} className="hidden" />
             </label>
 
             <label className="flex flex-col items-center justify-center p-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50 hover:bg-blue-50/50 cursor-pointer transition-all">
@@ -404,6 +408,10 @@ export default function ResourceFormModal({
               <input type="file" accept="image/*" onChange={(e) => handleFileUpload(e, 'thumbnail')} className="hidden" />
             </label>
           </div>
+
+          {formValues.ragWarning && (
+            <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-[11px] text-amber-800">{formValues.ragWarning}</p>
+          )}
 
           {/* Description */}
           <label className="block space-y-1.5">

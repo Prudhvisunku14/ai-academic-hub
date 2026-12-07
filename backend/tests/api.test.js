@@ -352,7 +352,8 @@ test('liveness is cheap; readiness reflects dependencies', async () => {
   assert.equal((await api().get('/api/health')).status, 200);
   const ok = await api().get('/api/ready');
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
-  assert.deepEqual(Object.values(ok.body.checks), [true, true, true, true]);
+  assert.deepEqual(ok.body.checks, { mongodb: true, storage: true, rag_service: true });
+  assert.equal(ok.body.optional.gemini_configured, true);
   rag.ready = false;
   assert.equal((await api().get('/api/ready')).status, 503);
   rag.ready = true;

@@ -25,7 +25,7 @@ import {
   Activity,
   Plus
 } from 'lucide-react';
-import { flashcardApi, quizApi, resourceApi } from '../lib/api';
+import { flashcardApi, quizApi, resourceApi, fileApi } from '../lib/api';
 
 export default function PDFNotesViewerModal({
   resource: initialResource,
@@ -101,26 +101,36 @@ export default function PDFNotesViewerModal({
     }
   }, [isOpen, initialResource]);
 
+  // Uploaded files are private: fetch with the auth header and preview through a blob URL.
+  const [blobUrl, setBlobUrl] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    let created = '';
+    setBlobUrl('');
+    if (isOpen && resource?.fileId) {
+      fileApi.blobUrl(resource.fileId)
+        .then((u) => { if (cancelled) URL.revokeObjectURL(u); else { created = u; setBlobUrl(u); } })
+        .catch(() => { if (!cancelled) setHasPdfError(true); });
+    }
+    return () => { cancelled = true; if (created) URL.revokeObjectURL(created); };
+  }, [isOpen, resource?.fileId]);
+
   if (!isOpen || !resource) return null;
 
   // Resolve valid public HTTP URL
   const rawUrl = resource.fileUrl || resource.link || '';
-  const isLocalPlaceholder = rawUrl.includes('local-file') || rawUrl.includes('file-attachment');
-
-  const resolvedPdfUrl = isLocalPlaceholder && resource.fileData
-    ? resource.fileData
-    : rawUrl;
+  const resolvedPdfUrl = resource.fileId ? blobUrl : rawUrl;
 
   const isPdf =
     resource.category?.includes('PDF') ||
     resource.uiCategory?.includes('PDF') ||
     resolvedPdfUrl.toLowerCase().includes('.pdf') ||
-    resolvedPdfUrl.startsWith('data:application/pdf');
+    Boolean(resource.fileId && /\.pdf$/i.test(resource.fileName || ''));
 
   const isDocx = resource.category?.includes('DOCX') || resource.uiCategory?.includes('DOCX');
 
   // --- Flashcard & Quiz APIs ---
-  const loadFlashcards = async (id) => {
+  async function loadFlashcards(id) {
     try {
       setLoadingFlashcards(true);
       const res = await flashcardApi.getByResource(id);
@@ -162,7 +172,7 @@ export default function PDFNotesViewerModal({
     }
   };
 
-  const loadQuiz = async (id) => {
+  async function loadQuiz(id) {
     try {
       setLoadingQuiz(true);
       const res = await quizApi.getByResource(id);
@@ -226,7 +236,7 @@ export default function PDFNotesViewerModal({
     }
   };
 
-  const loadSimilar = async (id) => {
+  async function loadSimilar(id) {
     try {
       setLoadingSimilar(true);
       const res = await resourceApi.getSimilar(id);

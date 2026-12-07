@@ -1,0 +1,92 @@
+# Render Blueprint. Review before applying: plans below are FREE; the RAG service measured
+# ~400 MB idle / ~510 MB after ingest+queries, which is at the limit of a 512 MB instance.
+# See docs/DEPLOYMENT.md before choosing a plan. Secrets are `sync: false` (set in the dashboard).
+services:
+  - type: web
+    name: academic-hub-rag
+    runtime: python
+    rootDir: rag-service
+    plan: free
+    region: oregon
+    buildCommand: >-
+      pip install --upgrade pip &&
+      pip install -r requirements.txt &&
+      python -c "from sentence_transformers import SentenceTransformer as S; S('BAAI/bge-small-en-v1.5')"
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers
+    healthCheckPath: /ready
+    autoDeploy: false
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: ENVIRONMENT
+        value: production
+      - key: HF_HOME
+        value: /opt/render/project/src/rag-service/.cache/huggingface
+      - key: OMP_NUM_THREADS
+        value: "2"
+      - key: INTERNAL_API_TOKEN
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-flash-latest
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB_NAME
+        value: academic_hub
+      - key: EMBEDDING_MODEL
+        value: BAAI/bge-small-en-v1.5
+      - key: CHUNK_SIZE
+        value: "220"
+      - key: CHUNK_OVERLAP
+        value: "40"
+      - key: MIN_RELEVANCE_SCORE
+        value: "0.5"
+      - key: TOPIC_MIN_SCORE
+        value: "0.62"
+
+  - type: web
+    name: academic-hub-api
+    runtime: node
+    rootDir: backend
+    plan: free
+    region: oregon
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/server.js
+    # Liveness only: a RAG outage must not take the whole API out of rotation. Monitor /api/ready.
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: INTERNAL_API_TOKEN
+        fromService:
+          type: web
+          name: academic-hub-rag
+          envVarKey: INTERNAL_API_TOKEN
+      - key: RAG_SERVICE_URL
+        sync: false   # e.g. https://academic-hub-rag.onrender.com
+      - key: CLIENT_URL
+        sync: false   # e.g. https://your-app.vercel.app (comma-separate preview origins if needed)
+      - key: MONGODB_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-flash-latest
+      - key: STORAGE_DRIVER
+        value: supabase
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_BUCKET
+        value: academic-files
+      - key: MAX_UPLOAD_MB
+        value: "25"

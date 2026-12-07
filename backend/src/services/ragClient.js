@@ -20,7 +20,7 @@ const toError = (error) => {
     err.statusCode = PASS_THROUGH.has(status) ? status : 502;
     err.code = status === 401 ? 'rag_misconfigured' : (d && d.code) || 'rag_error';
     err.message = status === 401
-      ? 'The document AI service rejected this server's credentials.'
+      ? "The document AI service rejected this server's credentials."
       : (d && d.message) || (typeof d === 'string' ? d : `Document AI service error (${status})`);
   } else {
     err.statusCode = 503;

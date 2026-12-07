@@ -85,7 +85,14 @@ _llm: LLM | None = None
 def get_llm() -> LLM:
     global _llm
     if _llm is None:
-        _llm = GeminiLLM()
+        s = get_settings()
+        if s.llm_provider == "mock":
+            if s.is_production:
+                raise RuntimeError("LLM_PROVIDER=mock is not allowed in production")
+            from app.testing_llm import MockLLM
+            _llm = MockLLM()
+        else:
+            _llm = GeminiLLM()
     return _llm
 
 

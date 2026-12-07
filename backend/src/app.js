@@ -59,17 +59,15 @@ app.get('/api/health', (_req, res) => {
 app.get('/api/ready', async (_req, res) => {
   const mongoOk = mongoose.connection.readyState === 1;
   const [storage, rag] = await Promise.all([storageHealth(), ragReady()]);
-  const checks = {
-    mongodb: mongoOk,
-    storage: storage.ok,
-    rag_service: rag.ok,
-    gemini_configured: Boolean(env.geminiApiKey),
-  };
+  // Essential dependencies: without any of these core features break.
+  const checks = { mongodb: mongoOk, storage: storage.ok, rag_service: rag.ok };
   const ok = Object.values(checks).every(Boolean);
   res.status(ok ? 200 : 503).json({
     success: ok,
     status: ok ? 'ready' : 'degraded',
     checks,
+    // Non-essential: Gemini in the API only powers auto-tagging, which degrades to labelled keyword tags.
+    optional: { gemini_configured: Boolean(env.geminiApiKey) },
     details: { storage, rag: rag.detail || { error: rag.error } },
     timestamp: new Date().toISOString(),
   });

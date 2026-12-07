@@ -114,3 +114,17 @@ def test_card_validation():
     ok = {"question": "q?", "answer": "a", "category": "c", "ref": "C1", "evidence_quote": "coolant is liquid quorinium"}
     assert _valid_card(ok, {"C1": HIT})
     assert _valid_card({**ok, "evidence_quote": "fabricated sentence about nothing"}, {"C1": HIT}) is None
+
+
+def test_mock_llm_is_refused_in_production(monkeypatch):
+    from app.config import get_settings
+    from app.llm import get_llm, set_llm
+    set_llm(None)
+    monkeypatch.setenv("LLM_PROVIDER", "mock"); monkeypatch.setenv("ENVIRONMENT", "production")
+    get_settings.cache_clear()
+    try:
+        assert any("LLM_PROVIDER" in e for e in get_settings().startup_errors())
+        with pytest.raises(RuntimeError):
+            get_llm()
+    finally:
+        monkeypatch.undo(); get_settings.cache_clear(); set_llm(None)

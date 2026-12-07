@@ -16,10 +16,30 @@ import LoadingState from './components/LoadingState';
 import StatsPanel from './components/StatsPanel';
 import PlatformIcon from './components/PlatformIcon';
 import { useResources } from './hooks/useResources';
-import { aiApi, profileApi } from './lib/api';
+import AuthScreen from './components/AuthScreen';
+import { aiApi, profileApi, authApi, authToken, clearLocalUserData, onUnauthorized } from './lib/api';
 import { CATEGORIES } from './lib/constants';
 
+/** Auth gate: nothing in the app mounts (or fetches) until there is a valid session. */
 export default function App() {
+  const [session, setSession] = useState(authToken.get() ? 'checking' : 'out');
+  const [user, setUser] = useState(null);
+
+  useEffect(() => {
+    if (session !== 'checking') return;
+    authApi.me().then((r) => { setUser(r.data); setSession('in'); }).catch(() => { clearLocalUserData(); setSession('out'); });
+  }, [session]);
+
+  useEffect(() => onUnauthorized(() => { clearLocalUserData(); setUser(null); setSession('out'); }), []);
+
+  const signOut = () => { clearLocalUserData(); setUser(null); setSession('out'); };
+
+  if (session === 'checking') return <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Loading…</div>;
+  if (session === 'out') return <AuthScreen onAuthenticated={(u) => { setUser(u); setSession('in'); }} />;
+  return <AuthedApp key={user?._id} user={user} onSignOut={signOut} />;
+}
+
+function AuthedApp({ user, onSignOut }) {
   const { resources, loading, saving, error, createResource, updateResource, deleteResource, updateStatus, analyzeResource } = useResources();
   const [searchValue, setSearchValue] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -40,76 +60,32 @@ export default function App() {
     const fetchProfile = async () => {
       try {
         const response = await profileApi.get();
-        if (response?.success && response?.data && response.data.isProfileComplete) {
-          const normalized = {
-            ...response.data,
-            name: response.data.fullName,
-            year: response.data.academicYear,
-          };
-          setProfile(normalized);
-        } else {
-          const saved = localStorage.getItem('academic_hub_profile');
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            try {
-              await profileApi.update({
-                ...parsed,
-                fullName: parsed.name,
-                academicYear: parsed.year,
-              });
-            } catch (e) {
-              console.warn('Sync fallback profile to server failed:', e);
-            }
-            setProfile(parsed);
-          } else {
-            setShowOnboarding(true);
-          }
-        }
-      } catch (err) {
-        console.error('Failed to load profile from backend:', err);
-        const saved = localStorage.getItem('academic_hub_profile');
-        if (saved) {
-          setProfile(JSON.parse(saved));
+        if (response?.success && response?.data?.isProfileComplete) {
+          setProfile({ ...response.data, name: response.data.fullName, year: response.data.academicYear });
         } else {
           setShowOnboarding(true);
         }
+      } catch (err) {
+        console.error('Failed to load profile from backend:', err);
+        setShowOnboarding(true);
       }
     };
-
     fetchProfile();
   }, []);
 
   const handleOnboardingComplete = async (data) => {
     try {
-      const payload = {
-        ...data,
-        fullName: data.name,
-        academicYear: data.year,
-      };
-      const response = await profileApi.update(payload);
+      const response = await profileApi.update({ ...data, fullName: data.name || user?.fullName, academicYear: data.year });
       if (response?.success) {
-        const normalized = {
-          ...response.data,
-          name: response.data.fullName,
-          year: response.data.academicYear,
-        };
-        setProfile(normalized);
-        localStorage.setItem('academic_hub_profile', JSON.stringify(normalized));
+        setProfile({ ...response.data, name: response.data.fullName, year: response.data.academicYear });
+        setShowOnboarding(false);
       }
     } catch (err) {
-      console.error('Failed to save profile to server:', err);
-      setProfile(data);
-      localStorage.setItem('academic_hub_profile', JSON.stringify(data));
+      window.alert(`Could not save your profile: ${err.message}`);
     }
-    setShowOnboarding(false);
   };
 
-  const handleLogout = () => {
-    setProfile(null);
-    localStorage.removeItem('academic_hub_profile');
-    localStorage.removeItem('academic_hub_onboarding_draft');
-    setShowOnboarding(true);
-  };
+  const handleLogout = onSignOut;
 
   const handleViewDoc = (resource) => {
     setDocModalResource(resource);

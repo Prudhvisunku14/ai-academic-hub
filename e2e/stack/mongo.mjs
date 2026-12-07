@@ -1,0 +1,11 @@
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const here = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(path.join(here, '../../backend/package.json'));
+const { MongoMemoryServer } = require('mongodb-memory-server');
+const m = await MongoMemoryServer.create({ instance: { port: 27099, ip: '127.0.0.1' } });
+console.log('mongo up', m.getUri());
+const stop = async () => { await m.stop(); process.exit(0); };
+process.on('SIGINT', stop); process.on('SIGTERM', stop);
+setInterval(() => {}, 1 << 30);

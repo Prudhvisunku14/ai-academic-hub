@@ -11,18 +11,30 @@ import FileDropzone from './FileDropzone';
 import TemplatePicker from './TemplatePicker';
 import { ResponseToolbar, LoadingSkeleton, ErrorBanner } from './UIExtras';
 
-function getStudentId() {
-  try {
-    const p = JSON.parse(localStorage.getItem('academic_hub_profile') || '{}');
-    if (p?.username) return String(p.username).trim().toLowerCase();
-    if (p?.email) return String(p.email).trim().toLowerCase();
-  } catch {}
-  let id = localStorage.getItem('academic_hub_anonymous_id');
-  if (!id) {
-    id = `guest_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-    localStorage.setItem('academic_hub_anonymous_id', id);
+const STATUS_STYLES = {
+  grounded: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  general: 'bg-amber-50 text-amber-800 border-amber-200',
+  notfound: 'bg-slate-100 text-slate-600 border-slate-200',
+};
+
+/** Makes the provenance of every answer explicit: grounded, general-AI, or not found. */
+function AnswerBadge({ meta }) {
+  if (!meta) return null;
+  let kind = 'grounded';
+  let text = meta.mode === 'library_grounded' ? 'From your library documents' : 'From your document';
+  if (meta.mode === 'general_ai') {
+    kind = 'general';
+    text = meta.label || 'General AI answer — not based on your uploaded documents.';
+  } else if (meta.status === 'not_found') {
+    kind = 'notfound';
+    text = 'No supporting passage found in your document(s)';
   }
-  return id;
+  return (
+    <div className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${STATUS_STYLES[kind]}`} data-testid="answer-badge" data-kind={kind}>
+      {text}
+      {meta.fallback_used && <span className="rounded bg-rose-100 px-1 text-rose-700">fallback used</span>}
+    </div>
+  );
 }
 
 function ChatMessage({ message, onSaveResponse }) {
@@ -50,6 +62,7 @@ function ChatMessage({ message, onSaveResponse }) {
         </span>
       </div>
 
+      <AnswerBadge meta={message.meta} />
       <AIResponseContainer
         answer={message.content}
         citations={message.citations}
@@ -83,6 +96,7 @@ export default function AIStudyAssistant() {
   const [uploading, setUploading] = useState(false);
   const [uploadedDocument, setUploadedDocument] = useState(null);
   const [error, setError] = useState('');
+  const [generalMode, setGeneralMode] = useState(false);
   const [templateId, setTemplateId] = useState('default');
   const messagesEndRef = useRef(null);
 
@@ -95,6 +109,8 @@ export default function AIStudyAssistant() {
   const [quizCount, setQuizCount] = useState(5);
   const [quizDifficulty, setQuizDifficulty] = useState('Medium');
   const [quizzes, setQuizzes] = useState([]);
+  const [quizNote, setQuizNote] = useState('');
+  const [cardNote, setCardNote] = useState('');
   const [userAnswers, setUserAnswers] = useState({});
   const [quizLoading, setQuizLoading] = useState(false);
   const [quizSubmitted, setQuizSubmitted] = useState(false);
@@ -127,7 +143,7 @@ export default function AIStudyAssistant() {
     setUploading(true);
     setError('');
     try {
-      const result = await uploadApi.uploadRagPdf(file, file.name.replace(/\.[^/.]+$/, ''), getStudentId());
+      const result = await uploadApi.uploadRagPdf(file, file.name.replace(/\.[^/.]+$/, ''));
       setUploadedDocument({ ...result, title: file.name });
     } catch (err) {
       setError(err.message || 'PDF upload failed');
@@ -142,6 +158,7 @@ export default function AIStudyAssistant() {
     if (!question && !uploadedDocument?.document_id) return;
 
     const docId = uploadedDocument?.document_id || uploadedDocument?.documentId;
+    const mode = generalMode && !docId ? 'general' : 'grounded';
     const displayQuestion = question || 'Summarize this document';
     const template = getTemplate(templateId);
 
@@ -152,7 +169,7 @@ export default function AIStudyAssistant() {
     addMessage({ role: 'user', content: displayQuestion });
 
     try {
-      const result = await aiApi.queryRag(displayQuestion, docId || null, getStudentId(), template.systemPromptHint);
+      const result = await aiApi.queryRag(displayQuestion, docId || null, template.systemPromptHint, mode);
       const answerText = result.answer || result.message || '';
       const citations = result.citations || [];
 
@@ -160,6 +177,7 @@ export default function AIStudyAssistant() {
         role: 'assistant',
         content: answerText,
         citations,
+        meta: { mode: result.mode, status: result.status, label: result.label, fallback_used: result.fallback_used, generation: result.generation },
         question: displayQuestion,
         documentId: docId,
         templateId,
@@ -170,14 +188,15 @@ export default function AIStudyAssistant() {
     } finally {
       setLoading(false);
     }
-  }, [query, uploadedDocument, templateId, addMessage]);
+  }, [query, uploadedDocument, templateId, generalMode, addMessage]);
 
   const handleGenerateSummary = async () => {
     setSummaryLoading(true);
     setError('');
     const docId = uploadedDocument?.document_id || uploadedDocument?.documentId;
+    if (!docId) { setError('Upload a PDF first — summaries, quizzes and flashcards are generated from your document.'); setSummaryLoading(false); return; }
     try {
-      const res = await aiApi.summarizeRag(docId || null, getStudentId(), 'Generate complete 3-part structured summary');
+      const res = await aiApi.summarizeRag(docId);
       setSummaryData(res);
     } catch (err) {
       setError(err.message || 'Failed to generate summary');
@@ -192,9 +211,11 @@ export default function AIStudyAssistant() {
     setUserAnswers({});
     setError('');
     const docId = uploadedDocument?.document_id || uploadedDocument?.documentId;
+    if (!docId) { setError('Upload a PDF first — summaries, quizzes and flashcards are generated from your document.'); setQuizLoading(false); return; }
     try {
-      const res = await aiApi.generateQuizRag(quizTopic, quizCount, quizDifficulty, docId || null, getStudentId());
+      const res = await aiApi.generateQuizRag(quizTopic, quizCount, quizDifficulty, docId);
       setQuizzes(res.quizzes || []);
+      setQuizNote(res.status === 'partial' ? `Only ${res.returned} of ${res.requested} questions passed validation against your document.` : '');
     } catch (err) {
       setError(err.message || 'Failed to generate quiz');
     } finally {
@@ -208,9 +229,11 @@ export default function AIStudyAssistant() {
     setCompletedCards({});
     setError('');
     const docId = uploadedDocument?.document_id || uploadedDocument?.documentId;
+    if (!docId) { setError('Upload a PDF first — summaries, quizzes and flashcards are generated from your document.'); setCardsLoading(false); return; }
     try {
-      const res = await aiApi.generateFlashcardsRag(cardTopic, 6, docId || null, getStudentId());
+      const res = await aiApi.generateFlashcardsRag(cardTopic, 6, docId);
       setFlashcards(res.flashcards || []);
+      setCardNote(res.status === 'partial' ? `Only ${res.returned} of ${res.requested} flashcards passed validation against your document.` : '');
     } catch (err) {
       setError(err.message || 'Failed to generate flashcards');
     } finally {
@@ -257,7 +280,7 @@ export default function AIStudyAssistant() {
         </div>
 
         {/* ── 4 Navigation Tabs ────────────────────────────────────────── */}
-        <div className="mt-4 flex items-center gap-2 border-t border-white/10 pt-3">
+        <div className="mt-4 -mx-1 flex items-center gap-2 overflow-x-auto border-t border-white/10 px-1 pt-3 pb-1">
           {[
             { id: 'chat', label: 'Ask AI Chat', icon: BrainCircuit },
             { id: 'summary', label: 'Summary Notes', icon: FileText },
@@ -271,7 +294,7 @@ export default function AIStudyAssistant() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
+                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
                   active
                     ? 'bg-white text-blue-700 shadow-sm'
                     : 'bg-white/10 text-white hover:bg-white/20'
@@ -298,6 +321,12 @@ export default function AIStudyAssistant() {
       {/* ── TAB 1: CHAT ────────────────────────────────────────────── */}
       {activeTab === 'chat' && (
         <>
+          {!uploadedDocument && (
+            <label className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+              <input type="checkbox" checked={generalMode} onChange={(e) => setGeneralMode(e.target.checked)} data-testid="general-mode-toggle" />
+              General AI mode — answer from general knowledge (not from my documents; clearly labelled)
+            </label>
+          )}
           <TemplatePicker selectedId={templateId} onSelect={setTemplateId} />
 
           {!isEmpty && (
@@ -385,6 +414,9 @@ export default function AIStudyAssistant() {
               <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4 dark:border-blue-900/40 dark:bg-blue-950/20">
                 <h4 className="text-xs font-bold text-blue-700 dark:text-blue-300">📌 Executive Short Summary</h4>
                 <p className="mt-1 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{summaryData.short_summary}</p>
+                {summaryData.coverage && !summaryData.coverage.complete && (
+                  <p role="status" className="mt-2 rounded bg-amber-50 px-2 py-1 text-[10px] text-amber-800">Long document: this summary covers {summaryData.coverage.chunks_used} of {summaryData.coverage.chunks_total} sections.</p>
+                )}
               </div>
 
               <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
@@ -456,6 +488,7 @@ export default function AIStudyAssistant() {
             </select>
           </div>
 
+          {quizNote && <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-[11px] text-amber-800">{quizNote}</p>}
           {quizzes.length > 0 && (
             <div className="space-y-4 pt-3">
               {quizzes.map((q, qIdx) => (
@@ -490,6 +523,7 @@ export default function AIStudyAssistant() {
                   {quizSubmitted && (
                     <div className="rounded-lg bg-slate-50 dark:bg-slate-700/50 p-3 text-[11px] text-slate-600 dark:text-slate-300">
                       💡 <strong>Explanation:</strong> {q.explanation}
+                      {q.source?.page_number ? <span className="ml-1 text-slate-400">(p.{q.source.page_number})</span> : null}
                     </div>
                   )}
                 </div>
@@ -536,6 +570,7 @@ export default function AIStudyAssistant() {
             className="h-10 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-700 px-3 text-xs"
           />
 
+          {cardNote && <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-[11px] text-amber-800">{cardNote}</p>}
           {flashcards.length > 0 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
               {flashcards.map((card, idx) => {
