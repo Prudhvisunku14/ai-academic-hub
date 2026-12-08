@@ -3,12 +3,22 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const fx = (n) => path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', n);
-const API = 'http://localhost:9050/api';
+// LIVE = deployed services with real Gemini: assert structure and grounding, not mock wording.
+const LIVE = Boolean(process.env.E2E_BASE_URL);
+const API = process.env.E2E_API_URL || 'http://localhost:9050/api';
+const INDEX_TIMEOUT = LIVE ? 420_000 : 90_000;
 
 const newName = (project) => `e2e${project[0]}${Date.now().toString(36)}`.slice(0, 18);
 
+async function open(page) {
+  // Protected Vercel previews: one visit with the bypass token sets a cookie for the preview domain.
+  // The token comes from the environment and is never committed or logged.
+  const t = process.env.VERCEL_BYPASS_TOKEN;
+  await page.goto(t ? `/?x-vercel-protection-bypass=${encodeURIComponent(t)}&x-vercel-set-bypass-cookie=samesitenone` : '/');
+}
+
 async function register(page, username) {
-  await page.goto('/');
+  await open(page);
   await expect(page.getByRole('form', { name: 'Sign in' })).toBeVisible();
   await page.getByRole('button', { name: 'New here? Create an account' }).click();
   await page.getByLabel('Username').fill(username);
@@ -45,7 +55,7 @@ test('register → upload PDF → grounded Q&A with page citations → rejection
 
   await page.getByLabel('Ask AI').click();
   await page.locator('input[type=file]').first().setInputFiles(fx('veldrin.pdf'));
-  await expect(page.getByLabel('Remove uploaded file')).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByLabel('Remove uploaded file')).toBeVisible({ timeout: INDEX_TIMEOUT });
 
   // answerable → grounded with exact page citation
   await ask(page, 'At what temperature does the Veldrin-7 reactor operate?');
@@ -62,16 +72,21 @@ test('register → upload PDF → grounded Q&A with page citations → rejection
   await expect(page.getByText('Information not found in the uploaded document.').first()).toBeVisible();
   await expect(page.getByTestId('answer-badge').last()).toHaveAttribute('data-kind', 'notfound');
 
-  // summary / quiz / flashcards (mock LLM in the e2e stack; schema validation is real)
+  // summary / quiz / flashcards (local: mock LLM; live: real Gemini — schema + evidence validation is real in both)
   await page.getByRole('button', { name: 'Summary Notes' }).click();
   await page.getByRole('button', { name: 'Generate Summary' }).click();
-  await expect(page.getByText('Summary (mock).')).toBeVisible();
+  if (LIVE) {
+    await expect(page.getByText('📌 Executive Short Summary')).toBeVisible();
+    await expect(page.locator('li').filter({ hasText: /Veldrin|reactor|coolant|kelvin/i }).first()).toBeVisible();
+  } else {
+    await expect(page.getByText('Summary (mock).')).toBeVisible();
+  }
   await page.getByRole('button', { name: 'Generate Quiz' }).first().click();
   await page.getByRole('button', { name: 'Generate Quiz' }).last().click();
-  await expect(page.getByText(/1\. Which statement is made in the document/)).toBeVisible();
+  await expect(page.getByText(LIVE ? /^1\. .+/ : /1\. Which statement is made in the document/).first()).toBeVisible();
   await page.getByRole('button', { name: 'Flashcards' }).first().click();
   await page.getByRole('button', { name: 'Create Flashcards' }).click();
-  await expect(page.getByText(/What does the document state/).first()).toBeVisible();
+  await expect(page.getByText(LIVE ? /#1$/ : /What does the document state/).first()).toBeVisible();
 
   // no horizontal overflow (mobile layout regression guard)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
@@ -169,7 +184,7 @@ test('library: create, search, edit, attach private PDF + preview, delete', asyn
   // attach a PDF (stored privately, indexed) and preview it through an authenticated blob URL
   await page.getByLabel('Add resource').click();
   await page.locator('input[type=file][accept=".pdf,.docx,.md,.txt"]').setInputFiles(fx('quill.pdf'));
-  await expect(page.getByText('PDF Uploaded ✓')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('PDF Uploaded ✓')).toBeVisible({ timeout: INDEX_TIMEOUT });
   await page.getByPlaceholder('e.g. Dynamic Programming Notes & Guide').fill('Quillfeather Orchid Notes');
   await page.getByRole('button', { name: 'Save Resource' }).click();
   await expect(page.getByText('Quillfeather Orchid Notes').first()).toBeVisible();
@@ -178,7 +193,7 @@ test('library: create, search, edit, attach private PDF + preview, delete', asyn
   await expect(frame).toHaveAttribute('src', /^blob:/);
   await page.keyboard.press('Escape');
   await page.reload();
-  await expect(page.getByText('Quillfeather Orchid Notes').first()).toBeVisible();
+  await expect(page.getByText('Quillfeather Orchid Notes').first()).toBeVisible({ timeout: INDEX_TIMEOUT });
 
   // delete
   const before = await page.getByRole('button', { name: 'Delete' }).count();
