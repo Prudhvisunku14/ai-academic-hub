@@ -7,12 +7,14 @@ const questionSchema = new mongoose.Schema(
     correctAnswer: { type: Number, required: true }, // 0-indexed
     explanation: { type: String, default: '', trim: true },
     topic: { type: String, default: '', trim: true },
+    source: { type: mongoose.Schema.Types.Mixed, default: null },
   },
   { _id: false },
 );
 
 const quizSchema = new mongoose.Schema(
   {
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     resourceId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Resource',
@@ -39,6 +41,7 @@ quizSchema.index({ resourceId: 1, createdAt: -1 });
 
 const quizAttemptSchema = new mongoose.Schema(
   {
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     quizId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Quiz',

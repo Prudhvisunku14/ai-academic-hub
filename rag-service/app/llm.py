@@ -1,73 +1,118 @@
-from functools import lru_cache
+"""The ONE Gemini client of the RAG service. Failures raise LLMError; nothing is faked."""
+import asyncio
+import json
 import logging
+import re
+import time
+from typing import Protocol
 
-import google.generativeai as genai
-from google.api_core.exceptions import GoogleAPIError, RetryError, ResourceExhausted, NotFound, Unauthenticated
-from app.config import settings
+from app.config import get_settings
 
-logger = logging.getLogger(__name__)
+log = logging.getLogger("rag.llm")
 
 
-def _validate_gemini_api_key(api_key: str) -> None:
-    if not api_key:
-        raise ValueError("GEMINI_API_KEY is missing.")
+class LLMError(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
 
-    cleaned_key = api_key.strip()
 
-    if cleaned_key.startswith(("ya29.", "Bearer ", "eyJ")):
-        raise ValueError(
-            "GEMINI_API_KEY looks like an OAuth access token or JWT, not a Gemini API key. "
-            "Use a Gemini API key from Google AI Studio."
+class LLM(Protocol):
+    model: str
+
+    async def generate(self, system: str, user: str, *, json_mode: bool = True,
+                       max_output_tokens: int = 4096) -> str: ...
+
+
+class GeminiLLM:
+    def __init__(self):
+        s = get_settings()
+        self.model = s.gemini_model
+        self._key = s.gemini_api_key
+        self._timeout = s.llm_timeout_seconds
+        self._client = None
+
+    def _get_client(self):
+        if not self._key:
+            raise LLMError("llm_not_configured", "GEMINI_API_KEY is not configured.")
+        if self._client is None:
+            from google import genai
+            from google.genai import types
+            self._client = genai.Client(
+                api_key=self._key.strip(),
+                http_options=types.HttpOptions(timeout=self._timeout * 1000),
+            )
+        return self._client
+
+    def _call(self, system: str, user: str, json_mode: bool, max_output_tokens: int) -> str:
+        from google.genai import types
+        client = self._get_client()
+        cfg = types.GenerateContentConfig(
+            system_instruction=system,
+            temperature=0.1,
+            max_output_tokens=max_output_tokens,
+            response_mime_type="application/json" if json_mode else "text/plain",
         )
+        resp = client.models.generate_content(model=self.model, contents=user, config=cfg)
+        text = (getattr(resp, "text", None) or "").strip()
+        if not text:
+            raise LLMError("llm_empty", "Gemini returned an empty response (possibly blocked).")
+        return text
+
+    async def generate(self, system, user, *, json_mode=True, max_output_tokens=4096) -> str:
+        last: Exception | None = None
+        for attempt in range(3):
+            try:
+                return await asyncio.to_thread(self._call, system, user, json_mode, max_output_tokens)
+            except LLMError:
+                raise
+            except Exception as exc:  # SDK raises a variety of types
+                last = exc
+                msg = str(exc)
+                transient = any(t in msg for t in ("429", "500", "503", "504", "UNAVAILABLE",
+                                                    "RESOURCE_EXHAUSTED", "timed out", "Timeout"))
+                log.warning("gemini call failed (attempt %d): %s", attempt + 1, msg[:200])
+                if not transient or attempt == 2:
+                    break
+                await asyncio.sleep(1.5 * (attempt + 1))
+        raise LLMError("llm_unavailable", f"Gemini request failed: {str(last)[:300]}")
 
 
-_genai_initialized = False
-
-try:
-    if settings.gemini_api_key:
-        _validate_gemini_api_key(settings.gemini_api_key)
-        genai.configure(api_key=settings.gemini_api_key.strip())
-        _genai_initialized = True
-except Exception as exc:
-    logger.warning(f"Gemini API initialization warning: {exc}")
-
-# Build list of candidate models in priority order
-configured_model = settings.gemini_model.strip() if settings.gemini_model else "gemini-flash-latest"
-CANDIDATE_MODELS = []
-for m in [configured_model, "gemini-flash-latest", "gemini-3.6-flash", "gemini-1.5-flash-latest", "gemini-2.0-flash"]:
-    if m and m not in CANDIDATE_MODELS:
-        CANDIDATE_MODELS.append(m)
+_llm: LLM | None = None
 
 
-@lru_cache(maxsize=16)
-def _get_model(model_name: str, system_prompt: str):
-    return genai.GenerativeModel(model_name=model_name, system_instruction=system_prompt)
+def get_llm() -> LLM:
+    global _llm
+    if _llm is None:
+        s = get_settings()
+        if s.llm_provider == "mock":
+            if s.is_production:
+                raise RuntimeError("LLM_PROVIDER=mock is not allowed in production")
+            from app.testing_llm import MockLLM
+            _llm = MockLLM()
+        else:
+            _llm = GeminiLLM()
+    return _llm
 
 
-def generate(system_prompt: str, user_prompt: str) -> str:
-    if not _genai_initialized:
-        raise RuntimeError("Gemini API key is not valid or not configured.")
+def set_llm(l: LLM | None) -> None:
+    """Test hook."""
+    global _llm
+    _llm = l
 
-    last_exception = None
 
-    for model_name in CANDIDATE_MODELS:
-        try:
-            model = _get_model(model_name, system_prompt)
-            response = model.generate_content(user_prompt, generation_config={"temperature": 0.2})
-            text = getattr(response, "text", "") or ""
-            if text:
-                return text.strip()
-        except (ResourceExhausted, NotFound) as err:
-            logger.warning(f"Gemini model {model_name} failed ({type(err).__name__}). Trying fallback model...")
-            last_exception = err
-            continue
-        except (GoogleAPIError, RetryError, Unauthenticated, Exception) as err:
-            logger.warning(f"Gemini model {model_name} error: {err}. Attempting next candidate model...")
-            last_exception = err
-            continue
-
-    raise RuntimeError(
-        f"Gemini request failed across all candidate models ({CANDIDATE_MODELS}). "
-        f"Last error: {last_exception}"
-    ) from last_exception
-
+def parse_json(text: str):
+    t = text.strip()
+    t = re.sub(r"^```(?:json)?\s*", "", t)
+    t = re.sub(r"\s*```$", "", t)
+    try:
+        return json.loads(t)
+    except json.JSONDecodeError:
+        m = re.search(r"(\{.*\}|\[.*\])", t, re.S)
+        if m:
+            try:
+                return json.loads(m.group(1))
+            except json.JSONDecodeError:
+                pass
+    raise LLMError("llm_bad_json", "Model did not return valid JSON.")

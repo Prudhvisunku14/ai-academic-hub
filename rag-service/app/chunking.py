@@ -1,61 +1,66 @@
+"""Token-aware chunking.
+
+Windows are measured in tokens of the *embedding model's own tokenizer* so a chunk
+never exceeds the model's max sequence length (silent truncation would make the tail
+of the chunk unsearchable). Chunks never span pages, so page citations are exact.
+"""
+import re
+from bisect import bisect_right
 from dataclasses import dataclass
-from app.config import settings
-from app.extraction import Page
+from typing import Protocol
+
+_SENT_END = re.compile(r"[.!?]['\")\]]?\s")
+
+
+class OffsetTokenizer(Protocol):
+    def offsets(self, text: str) -> list[tuple[int, int]]: ...
+
+
+class WhitespaceTokenizer:
+    """Test double / emergency tokenizer: one token per whitespace-delimited word."""
+
+    def offsets(self, text: str) -> list[tuple[int, int]]:
+        return [(m.start(), m.end()) for m in re.finditer(r"\S+", text)]
 
 
 @dataclass
 class Chunk:
-    content: str
-    page_number: int  # page the chunk STARTS on
+    index: int
+    page_number: int
+    text: str
+    token_count: int
 
 
-def chunk_pages(pages: list[Page]) -> list[Chunk]:
-    """Concatenate page text, then split into overlapping chunks, remembering
-    which page each chunk started on so we can cite it later."""
-    # Build one long string with page-boundary markers so we can map offsets back to pages.
-    full_text = ""
-    offset_to_page: list[tuple[int, int]] = []  # (start_offset, page_number)
-
-    for page in pages:
-        if not page.text:
-            continue
-        offset_to_page.append((len(full_text), page.number))
-        full_text += page.text + "\n\n"
-
-    if not full_text.strip():
+def chunk_page(text: str, tokenizer: OffsetTokenizer, size: int, overlap: int,
+               start_index: int = 0, page_number: int = 1) -> list[Chunk]:
+    if overlap >= size:
+        raise ValueError("overlap must be < size")
+    offs = tokenizer.offsets(text)
+    n = len(offs)
+    if n == 0:
         return []
-
     chunks: list[Chunk] = []
-    start = 0
-    n = len(full_text)
-
-    while start < n:
-        end = min(start + settings.chunk_size, n)
-
-        # try to break on a paragraph/sentence boundary near `end`
-        if end < n:
-            break_point = full_text.rfind("\n\n", start, end)
-            if break_point == -1:
-                break_point = full_text.rfind(". ", start, end)
-            if break_point > start:
-                end = break_point + 1
-
-        content = full_text[start:end].strip()
-        if content:
-            page_number = _page_for_offset(offset_to_page, start)
-            chunks.append(Chunk(content=content, page_number=page_number))
-
-        if end >= n:
+    starts = [o[0] for o in offs]
+    i = 0
+    idx = start_index
+    while i < n:
+        j = min(i + size, n)
+        if j < n:
+            # prefer to end on a sentence boundary within the last 25% of the window
+            lo_char = offs[i + int(size * 0.75)][0] if i + int(size * 0.75) < n else offs[i][0]
+            hi_char = offs[j - 1][1]
+            best = None
+            for m in _SENT_END.finditer(text, lo_char, hi_char + 1):
+                best = m.start() + 1
+            if best is not None:
+                j2 = bisect_right(starts, best - 1)
+                if j2 - i >= max(8, size // 2):
+                    j = j2
+        piece = text[offs[i][0]:offs[j - 1][1]].strip()
+        if piece:
+            chunks.append(Chunk(index=idx, page_number=page_number, text=piece, token_count=j - i))
+            idx += 1
+        if j >= n:
             break
-        start = max(end - settings.chunk_overlap, start + 1)
-
+        i = max(j - overlap, i + 1)
     return chunks
-
-
-def _page_for_offset(offset_to_page: list[tuple[int, int]], offset: int) -> int:
-    page_number = offset_to_page[0][1]
-    for start_offset, page in offset_to_page:
-        if start_offset > offset:
-            break
-        page_number = page
-    return page_number

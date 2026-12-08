@@ -1,5 +1,14 @@
 # Academic Resource Hub
 
+> **Production-readiness update (branch `fix/production-readiness`)** — authentication, per-user isolation,
+> persistent RAG (MongoDB-backed embeddings), grounded answers with verified page citations, and honest failure
+> handling were added. See [`docs/AUDIT_REPORT.md`](docs/AUDIT_REPORT.md), [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md),
+> [`docs/RAG_EVALUATION.md`](docs/RAG_EVALUATION.md) and [`docs/TEST_RESULTS.md`](docs/TEST_RESULTS.md).
+>
+> Local dev: `backend` (`npm run dev`, `STORAGE_DRIVER=local`), `rag-service` (`pip install -r requirements-dev.txt`,
+> `uvicorn main:app --port 8001`), `frontend` (`npm run dev`). Tests: see docs/TEST_RESULTS.md.
+
+
 Academic Resource Hub is a production-ready full-stack web application for students and developers who want one clean place to save, organize, and revisit academic and coding resources.
 
 It is designed for real daily use:

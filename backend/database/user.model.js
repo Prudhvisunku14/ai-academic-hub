@@ -18,8 +18,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       trim: true,
       lowercase: true,
-      sparse: true,
-      default: null,
+      default: undefined,
     },
     passwordHash: {
       type: String,
@@ -77,6 +76,7 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ fieldOfStudy: 1 });
+userSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: 'string' } } });
 
 const User = mongoose.model('User', userSchema);
 

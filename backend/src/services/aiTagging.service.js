@@ -5,17 +5,7 @@
  * Uses the existing Gemini AI client via @google/generative-ai.
  * Falls back gracefully when AI is unavailable.
  */
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { env } from '../config/env.js';
-
-let genAI = null;
-if (env.geminiApiKey) {
-  try {
-    genAI = new GoogleGenerativeAI(env.geminiApiKey);
-  } catch (err) {
-    console.warn('[AI Tagging] Failed to initialize Gemini SDK:', err.message);
-  }
-}
+import { generateJson, geminiConfigured } from './gemini.js';
 
 // ─── Known subject/topic keyword map for fast local fallback ──
 const SUBJECT_KEYWORD_MAP = [
@@ -63,6 +53,7 @@ function localFallbackAnalysis(title, description, tags = [], category = '') {
     tags: tags.length > 0 ? tags : [detectedSubject.toLowerCase().replace(/ /g, '-')],
     difficulty,
     contentType: category?.includes('PDF') || category?.includes('Notes') ? 'Notes' : 'Resource',
+    source: 'heuristic',
   };
 }
 
@@ -80,7 +71,7 @@ export async function analyzeResourceWithAI(resource) {
 
   const displayCategory = uiCategory || category;
 
-  if (!genAI) {
+  if (!geminiConfigured()) {
     console.log('[AI Tagging] Gemini not available, using local fallback analysis');
     return localFallbackAnalysis(title, description, tags, displayCategory);
   }
@@ -110,37 +101,7 @@ Rules:
 - Be concise and accurate based on the actual content`;
 
   try {
-    const candidateModels = [
-      env.geminiModel,
-      'gemini-1.5-flash',
-      'gemini-2.0-flash',
-      'gemini-2.5-flash',
-      'gemini-1.5-pro',
-      'gemini-flash-latest',
-    ].filter(Boolean);
-    const modelsToTry = [...new Set(candidateModels)];
-
-    let raw = '';
-    let lastError = null;
-
-    for (const modelName of modelsToTry) {
-      try {
-        const model = genAI.getGenerativeModel({ model: modelName });
-        const result = await model.generateContent(prompt);
-        raw = result.response.text().trim();
-        if (raw) break;
-      } catch (err) {
-        lastError = err;
-        console.warn(`[AI Tagging] Model '${modelName}' failed: ${err.message}`);
-      }
-    }
-
-    if (!raw && lastError) throw lastError;
-
-    // Strip markdown code fences if present
-    raw = raw.replace(/^```json?\s*/i, '').replace(/```\s*$/i, '').trim();
-
-    const parsed = JSON.parse(raw);
+    const parsed = await generateJson(prompt);
 
     // Validate required fields
     if (!parsed.subject || !Array.isArray(parsed.topics) || !Array.isArray(parsed.tags)) {
@@ -156,6 +117,7 @@ Rules:
         ? parsed.difficulty
         : 'Intermediate',
       contentType: String(parsed.contentType || 'Other').trim(),
+      source: 'gemini',
     };
   } catch (err) {
     console.warn('[AI Tagging] AI analysis failed, using local fallback:', err.message);

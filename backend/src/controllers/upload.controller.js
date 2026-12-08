@@ -1,71 +1,65 @@
-import path from 'path';
-import fs from 'fs';
 import asyncHandler from '../utils/asyncHandler.js';
-import { uploadFileToSupabase } from '../services/supabaseStorage.service.js';
+import { contentUrlFor, indexFile, storeFile, destroyFile } from '../services/files.service.js';
 
+const fileResponse = (req, file, rag) => ({
+  success: true,
+  fileId: file._id,
+  fileUrl: contentUrlFor(req, file._id),
+  fileName: file.fileName,
+  fileSize: file.fileSize,
+  mimeType: file.mimeType,
+  kind: file.kind,
+  storageProvider: file.storageProvider,
+  uploadedAt: file.uploadDate,
+  rag,
+});
+
+/** POST /api/upload — private file storage for resources. PDFs are also indexed for RAG. */
 export const handleFileUpload = asyncHandler(async (req, res) => {
-  let originalName = 'uploaded-document.pdf';
-  let mimeType = 'application/pdf';
-  let buffer = null;
+  if (!req.file) {
+    res.status(400);
+    throw new Error('No file attached (multipart field "file").');
+  }
+  const file = await storeFile({ userId: req.user.id, buffer: req.file.buffer, originalName: req.file.originalname });
 
-  if (req.file) {
-    originalName = req.file.originalname || req.file.filename;
-    mimeType = req.file.mimetype || 'application/pdf';
-    buffer = req.file.buffer || fs.readFileSync(req.file.path);
-  } else if (req.body.fileData) {
-    const matches = req.body.fileData.match(/^data:(.*?);base64,(.*)$/);
-    if (matches) {
-      mimeType = matches[1] || 'application/pdf';
-      buffer = Buffer.from(matches[2], 'base64');
-    } else {
-      buffer = Buffer.from(req.body.fileData, 'base64');
+  let rag = { status: 'none' };
+  if (file.kind === 'pdf') {
+    try {
+      await indexFile(file, req.file.buffer, file.originalName);
+      rag = { status: 'ready', chunk_count: file.chunkCount, page_count: file.pageCount };
+    } catch (e) {
+      // The file is safely stored; AI features for it are unavailable and we say so.
+      rag = { status: 'failed', code: e.code, message: e.message };
     }
-    originalName = req.body.fileName || `doc-${Date.now()}.pdf`;
-  } else {
+  }
+  res.status(201).json(fileResponse(req, file, rag));
+});
+
+/** POST /api/rag/upload — assistant upload. Must be a PDF and MUST be indexed or it is rolled back. */
+export const handleAssistantUpload = asyncHandler(async (req, res) => {
+  if (!req.file) {
     res.status(400);
-    throw new Error('No file attached or fileData base64 provided.');
+    throw new Error('PDF file is required');
   }
-
-  // Validate PDF/Document size (50MB max)
-  if (buffer.length > 50 * 1024 * 1024) {
-    res.status(400);
-    throw new Error('File size exceeds the 50 MB limit.');
+  const file = await storeFile({ userId: req.user.id, buffer: req.file.buffer, originalName: req.file.originalname });
+  if (file.kind !== 'pdf') {
+    await destroyFile(file);
+    res.status(415);
+    throw new Error('The AI assistant accepts PDF files only.');
   }
-
-  // Fallback local save as backup
-  const uploadDir = path.join(process.cwd(), 'uploads');
-  if (!fs.existsSync(uploadDir)) {
-    fs.mkdirSync(uploadDir, { recursive: true });
+  const title = String(req.body.title || file.originalName).slice(0, 250);
+  let out;
+  try {
+    out = await indexFile(file, req.file.buffer, title);
+  } catch (e) {
+    await destroyFile(file).catch(() => {});
+    throw e;
   }
-  const localFileName = `${Date.now()}_${originalName.replace(/[^a-zA-Z0-9_.-]/g, '_')}`;
-  const localFilePath = path.join(uploadDir, localFileName);
-  fs.writeFileSync(localFilePath, buffer);
-
-  const protocol = req.protocol;
-  const host = req.get('host');
-  const localUrl = `${protocol}://${host}/uploads/${localFileName}`;
-
-  // Primary: Upload to Supabase Storage bucket 'academic-files'
-  const uploadResult = await uploadFileToSupabase({
-    buffer,
-    originalName,
-    mimeType,
-    username: req.body.username || 'student',
-    resourceId: req.body.resourceId || null,
-    owner: req.body.owner || null,
-  });
-
-  const finalFileUrl = uploadResult.fileUrl || localUrl;
-  const storageProvider = uploadResult.storageProvider || 'local';
-
-  res.status(200).json({
+  res.status(201).json({
+    ...out,
     success: true,
-    fileId: uploadResult.fileDoc?._id,
-    fileUrl: finalFileUrl,
-    fileName: uploadResult.fileDoc?.fileName || localFileName,
-    fileSize: uploadResult.fileDoc?.fileSize || `${(buffer.length / (1024 * 1024)).toFixed(2)} MB`,
-    mimeType,
-    storageProvider,
-    uploadedAt: new Date().toISOString(),
+    documentId: String(file._id),
+    fileId: String(file._id),
+    title,
   });
 });

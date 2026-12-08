@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import Resource from './resource.model.js';
+import User from './user.model.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -31,17 +32,23 @@ const sampleResources = [
   },
 ];
 
+// Development helper. Seeds sample resources for ONE existing user (SEED_USERNAME).
+// It never touches other users' data and refuses to run in production.
 const seed = async () => {
   try {
-    if (!process.env.MONGODB_URI) {
-      throw new Error('MONGODB_URI is missing in backend/.env');
-    }
+    if (process.env.NODE_ENV === 'production') throw new Error('Refusing to seed in production');
+    if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is missing in backend/.env');
+    const username = (process.env.SEED_USERNAME || '').toLowerCase();
+    if (!username) throw new Error('Set SEED_USERNAME to an existing account (register one first)');
 
     await mongoose.connect(process.env.MONGODB_URI);
-    await Resource.deleteMany();
-    await Resource.insertMany(sampleResources);
+    const user = await User.findOne({ username });
+    if (!user) throw new Error(`No user "${username}". Register it first.`);
 
-    console.log('Sample resources inserted successfully');
+    await Resource.deleteMany({ owner: user._id, 'metadata.seed': true });
+    await Resource.insertMany(sampleResources.map((r) => ({ ...r, owner: user._id, metadata: { seed: true } })));
+
+    console.log(`Sample resources inserted for ${username}`);
     process.exit(0);
   } catch (error) {
     console.error('Seeding failed:', error.message);

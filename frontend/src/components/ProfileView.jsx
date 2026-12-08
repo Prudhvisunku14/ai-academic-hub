@@ -25,7 +25,7 @@ export default function ProfileView({ resources, profile, onEditProfile, onLogou
 
   const displayName = profile?.name || profile?.fullName || 'Student Explorer';
   const displayYear = profile?.year || profile?.academicYear || '3rd Year';
-  const pdfCount = resources.filter((r) => r.category?.includes('PDF') || r.link?.endsWith('.pdf') || r.fileData).length;
+  const pdfCount = resources.filter((r) => r.category?.includes('PDF') || r.link?.endsWith('.pdf') || r.fileId).length;
 
   return (
     <div className="space-y-4 px-4 pb-6">
@@ -148,7 +148,7 @@ export default function ProfileView({ resources, profile, onEditProfile, onLogou
         className="flex w-full items-center justify-center gap-2 rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3.5 text-xs font-bold text-rose-600 hover:bg-rose-100 active:scale-[0.98] transition-all"
       >
         <LogOut className="h-4 w-4" />
-        Reset Onboarding / Logout
+        Sign out
       </button>
     </div>
   );

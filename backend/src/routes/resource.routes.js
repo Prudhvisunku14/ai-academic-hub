@@ -47,7 +47,7 @@ const resourceValidation = [
 ];
 
 // ── Profile ───────────────────────────────────────────────
-router.get('/profile', getProfile);
+router.get("/profile", getProfile);
 router.post('/profile', updateProfile);
 
 // ── Resource Search ──────────────────────────────────────

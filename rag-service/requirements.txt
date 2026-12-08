@@ -1,12 +1,15 @@
-fastapi==0.115.0
-uvicorn[standard]==0.30.6
-pymupdf==1.24.10
-sentence-transformers==3.1.1
-motor==3.6.0
+# Production dependencies (CPU-only, no PyTorch). Embeddings run on ONNX Runtime using the
+# model's published ONNX export; see app/embeddings.py.
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+pydantic==2.10.4
+pydantic-settings==2.7.1
+pymupdf==1.25.1
 numpy==1.26.4
-supabase==2.9.1
-pydantic==2.9.2
-pydantic-settings==2.5.2
-google-generativeai==0.8.3
-python-multipart==0.0.9
-python-dotenv==1.0.1
+onnxruntime==1.20.1
+tokenizers==0.21.4
+huggingface_hub==0.36.2
+motor==3.6.0
+pymongo==4.9.2
+google-genai==1.2.0
