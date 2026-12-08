@@ -34,7 +34,14 @@ const ensureBucket = async () => {
   const sb = client();
   const { data, error } = await sb.storage.listBuckets();
   if (error) throw fail(`Supabase storage unreachable: ${error.message}`, error);
-  if (!data.some((b) => b.name === env.supabaseBucket)) {
+  const existing = data.find((b) => b.name === env.supabaseBucket);
+  if (existing && existing.public) {
+    // Never store private files in a public bucket (e.g. one left by an older deployment), and
+    // never silently change someone else's bucket settings: refuse and report it in /api/ready.
+    throw fail(`Storage bucket "${env.supabaseBucket}" is PUBLIC; refusing to store private files in it. `
+      + 'Make it private in Supabase or set SUPABASE_BUCKET to a new bucket name.');
+  }
+  if (!existing) {
     const { error: cErr } = await sb.storage.createBucket(env.supabaseBucket, {
       public: false,
       fileSizeLimit: env.maxUploadMb * 1024 * 1024,

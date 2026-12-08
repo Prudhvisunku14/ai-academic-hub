@@ -19,7 +19,7 @@ export const env = {
   geminiModel: process.env.GEMINI_MODEL || 'gemini-flash-latest',
   supabaseUrl: process.env.SUPABASE_URL || '',
   supabaseSecretKey: process.env.SUPABASE_SECRET_KEY || '',
-  supabaseBucket: process.env.SUPABASE_BUCKET || 'academic-files',
+  supabaseBucket: process.env.SUPABASE_BUCKET || 'academic-hub-private',
   // supabase (default) | local (development only) | memory (tests only)
   storageDriver: process.env.STORAGE_DRIVER || 'supabase',
   localStorageDir: process.env.LOCAL_STORAGE_DIR || 'uploads',

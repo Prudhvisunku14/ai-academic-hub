@@ -8,7 +8,7 @@ Browser ──HTTPS──► Vercel (frontend/, Vite static)
    ▼
 Render web service: academic-hub-api (backend/, Node 22)
    ├── MongoDB Atlas  (users, resources, files metadata, quizzes, flashcards)
-   ├── Supabase Storage, PRIVATE bucket "academic-files" (original files)
+   ├── Supabase Storage, PRIVATE bucket "academic-hub-private" (original files)
    ├── Gemini (auto-tagging only)
    └──HTTPS + X-Internal-Token + X-User-Id──► Render web service: academic-hub-rag (rag-service/, Python 3.12)
                                                 ├── MongoDB Atlas (rag_documents, rag_chunks + embeddings)
@@ -111,7 +111,7 @@ OCR was removed: TrOCR (~1.3 GB) cannot fit these plans.
 ## Steps
 
 1. **Atlas**: create/choose cluster + database user; allow Render egress; copy URI (do not reuse a database that holds unrelated apps' collections named `users`, `resources`, `files`, `rag_*`).
-2. **Supabase**: project → Storage. The API creates the bucket `academic-files` as **private** on first use (or create it yourself, Public = off). Copy project URL + service-role key.
+2. **Supabase**: project → Storage. The API creates the bucket `academic-hub-private` as **private** on first use (or create it yourself, Public = off). It **refuses to use a public bucket**: the old app created a public `academic-files` bucket, which this version deliberately leaves untouched and does not use. Copy project URL + service-role key.
 3. **Render (RAG first)**: New → Blueprint → this repo/branch → review `render.yaml` (plans!). Set `MONGODB_URI`, `GEMINI_API_KEY`. Wait for `/ready` = 200 (`checks.mongodb`, `embedding_model`, `gemini_configured` all true).
 4. **Render (API)**: set `MONGODB_URI`, `RAG_SERVICE_URL`, `CLIENT_URL` (temporary value until Vercel URL exists), `GEMINI_API_KEY`, `SUPABASE_*`. Verify `GET /api/ready` = 200.
 5. **Vercel**: import repo, Root Directory `frontend`, framework Vite, env `VITE_API_BASE_URL`. Deploy a **preview**; add the preview origin to `CLIENT_URL`; run smoke tests; then promote to production and set `CLIENT_URL` to the production origin.

@@ -109,7 +109,7 @@ services:
       - key: SUPABASE_SECRET_KEY
         sync: false
       - key: SUPABASE_BUCKET
-        value: academic-files
+        value: academic-hub-private
       - key: MAX_UPLOAD_MB
         value: "20"
       # Must stay above the RAG service's INGEST_BUDGET_SECONDS.
