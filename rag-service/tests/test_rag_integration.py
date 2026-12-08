@@ -66,7 +66,7 @@ async def test_persistence_survives_restart(client, env, embedder):
     from app.embeddings import Embedder, set_embedder
     from app.store import Store
     app_main.STATE["store"] = Store(env.client["test_db"])
-    e2 = Embedder(); e2._model = embedder._model; set_embedder(e2)
+    e2 = Embedder().load(); set_embedder(e2)  # a genuinely new ONNX session
     body = (await ask(client, "How often must operators log a Grellmann check?", doc_id="docA")).json()
     assert body["status"] == "answered" and body["citations"][0]["page_number"] == 3
     chunks = await env.client["test_db"]["rag_chunks"].find_one({})
@@ -301,3 +301,73 @@ async def test_delete_document_removes_chunks(client, env):
     assert (await client.delete("/documents/docA", headers=HEADERS())).status_code == 200
     assert await env.client["test_db"]["rag_chunks"].count_documents({}) == 0
     assert (await ask(client, "x?", doc_id="docA")).status_code == 404
+
+
+# ---------------- resource limits (512 MB instance)
+async def test_concurrent_and_repeated_uploads(client, env):
+    import asyncio
+    from app import rag
+    rag._ingest_sem = None  # fresh semaphore bound to this test's loop
+    rs = await asyncio.gather(*[upload(client, DOC_A, DOC_A_TITLE, doc_id=f"c{i}") for i in range(4)])
+    assert [r.status_code for r in rs] == [200] * 4
+    # repeated re-upload of the same id replaces, never duplicates, chunks
+    for _ in range(3):
+        assert (await upload(client, DOC_A, DOC_A_TITLE, doc_id="c0")).status_code == 200
+    n = await env.client["test_db"]["rag_chunks"].count_documents({"document_id": "c0"})
+    assert n == rs[0].json()["chunk_count"]
+
+
+async def test_ingest_queue_full_returns_busy(client, env, monkeypatch):
+    import asyncio
+    from app import rag
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "ingest_queue_wait_seconds", 1)
+    rag._ingest_sem = asyncio.Semaphore(1)
+    await rag._ingest_sem.acquire()  # simulate a long-running ingest holding the only slot
+    try:
+        r = await upload(client, DOC_A, DOC_A_TITLE, doc_id="busy1")
+        assert r.status_code == 503 and r.json()["detail"]["code"] == "busy"
+    finally:
+        rag._ingest_sem.release()
+    assert (await upload(client, DOC_A, DOC_A_TITLE, doc_id="busy1")).status_code == 200
+    rag._ingest_sem = None
+
+
+async def test_upload_size_limit(client, env, monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "max_upload_mb", 1)
+    r = await upload(client, DOC_A, DOC_A_TITLE, data=b"%PDF-1.4\n" + b"0" * (1024 * 1024 + 10))
+    assert r.status_code == 413
+
+
+async def test_ingest_over_budget_persists_nothing(client, env, monkeypatch):
+    """If indexing outlives its budget nothing is written, so the API (which times out later) never
+    deletes a file whose index then appears afterwards."""
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "ingest_budget_seconds", 0)
+    r = await upload(client, DOC_A, DOC_A_TITLE, doc_id="slow")
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "ingest_timeout"
+    assert await env.client["test_db"]["rag_chunks"].count_documents({"document_id": "slow"}) == 0
+    assert await env.client["test_db"]["rag_documents"].count_documents({"_id": "slow"}) == 0
+
+
+async def test_chunk_cap_refuses_oversized_text(client, env, monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "max_chunks", 3)
+    r = await upload(client, DOC_A, DOC_A_TITLE, doc_id="cap")
+    assert r.status_code == 413 and r.json()["detail"]["code"] == "document_too_large"
+
+
+async def test_model_change_requires_reindex(client, env):
+    """Vectors from another embedding model are never compared with the current one."""
+    await upload(client, DOC_A, DOC_A_TITLE, doc_id="old")
+    await env.client["test_db"]["rag_documents"].update_one({"_id": "old"}, {"$set": {"embedding_model": "other/model"}})
+    await env.client["test_db"]["rag_chunks"].update_many({"document_id": "old"}, {"$set": {"embedding_model": "other/model"}})
+    r = await ask(client, "At what temperature does the Veldrin-7 reactor operate?", doc_id="old")
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "reindex_required"
+    docs = (await client.get("/documents", headers=HEADERS())).json()["documents"]
+    assert docs[0]["needs_reindex"] is True
+    # re-ingesting the same id (what backend/scripts/reindex-rag.js does) restores it
+    assert (await upload(client, DOC_A, DOC_A_TITLE, doc_id="old")).status_code == 200
+    r = await ask(client, "At what temperature does the Veldrin-7 reactor operate?", doc_id="old")
+    assert r.status_code == 200 and r.json()["status"] == "answered"

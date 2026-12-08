@@ -16,16 +16,6 @@ class OffsetTokenizer(Protocol):
     def offsets(self, text: str) -> list[tuple[int, int]]: ...
 
 
-class HFOffsetTokenizer:
-    def __init__(self, hf_tokenizer):
-        self.tok = hf_tokenizer
-
-    def offsets(self, text: str) -> list[tuple[int, int]]:
-        enc = self.tok(text, add_special_tokens=False, return_offsets_mapping=True,
-                       truncation=False, verbose=False)
-        return [tuple(o) for o in enc["offset_mapping"]]
-
-
 class WhitespaceTokenizer:
     """Test double / emergency tokenizer: one token per whitespace-delimited word."""
 

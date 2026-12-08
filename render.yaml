@@ -1,6 +1,6 @@
-# Render Blueprint. Review before applying: plans below are FREE; the RAG service measured
-# ~400 MB idle / ~510 MB after ingest+queries, which is at the limit of a 512 MB instance.
-# See docs/DEPLOYMENT.md before choosing a plan. Secrets are `sync: false` (set in the dashboard).
+# Render Blueprint. Both services use the FREE plan (512 MB RAM). The RAG service runs embeddings
+# on ONNX Runtime (no PyTorch); measured peak memory is in docs/DEPLOYMENT.md.
+# Secrets are `sync: false` (set in the dashboard, never committed).
 services:
   - type: web
     name: academic-hub-rag
@@ -8,11 +8,12 @@ services:
     rootDir: rag-service
     plan: free
     region: oregon
+    # The model is fetched at build time so a cold start does not download it.
     buildCommand: >-
       pip install --upgrade pip &&
       pip install -r requirements.txt &&
-      python -c "from sentence_transformers import SentenceTransformer as S; S('BAAI/bge-small-en-v1.5')"
-    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers
+      python -m app.embeddings
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --timeout-keep-alive 75
     healthCheckPath: /ready
     autoDeploy: false
     envVars:
@@ -23,6 +24,27 @@ services:
       - key: HF_HOME
         value: /opt/render/project/src/rag-service/.cache/huggingface
       - key: OMP_NUM_THREADS
+        value: "1"
+      - key: EMBED_THREADS
+        value: "1"
+      - key: EMBED_BATCH_SIZE
+        value: "8"
+      - key: EMBED_MEM_ARENA
+        value: "false"
+      - key: MAX_CONCURRENT_INGESTS
+        value: "1"
+      - key: MAX_CONCURRENT_RETRIEVALS
+        value: "4"
+      - key: INGEST_BUDGET_SECONDS
+        value: "240"
+      - key: MAX_CHUNKS
+        value: "1500"
+      - key: MAX_UPLOAD_MB
+        value: "20"
+      - key: MAX_PAGES
+        value: "300"
+      # Fewer glibc malloc arenas = less fragmentation/RSS growth in a threaded Python process.
+      - key: MALLOC_ARENA_MAX
         value: "2"
       - key: INTERNAL_API_TOKEN
         generateValue: true
@@ -89,4 +111,7 @@ services:
       - key: SUPABASE_BUCKET
         value: academic-files
       - key: MAX_UPLOAD_MB
-        value: "25"
+        value: "20"
+      # Must stay above the RAG service's INGEST_BUDGET_SECONDS.
+      - key: RAG_INGEST_TIMEOUT_MS
+        value: "300000"

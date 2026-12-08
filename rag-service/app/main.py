@@ -69,13 +69,24 @@ async def health():
     return {"status": "ok"}
 
 
+def memory_mb() -> dict | None:
+    """Current and peak resident memory from /proc (Linux, e.g. Render). None elsewhere."""
+    try:
+        with open("/proc/self/status", encoding="ascii") as f:
+            vals = {k: int(v.split()[0]) for k, v in (ln.split(":", 1) for ln in f) if k in ("VmRSS", "VmHWM")}
+        return {"rss": round(vals["VmRSS"] / 1024, 1), "peak": round(vals["VmHWM"] / 1024, 1)}
+    except (OSError, KeyError, ValueError):
+        return None
+
+
 @app.get("/ready")
 async def ready():
     s = get_settings()
     checks = {"mongodb": False, "embedding_model": get_embedder().loaded,
               "gemini_configured": bool(s.gemini_api_key), "internal_token_configured": bool(s.internal_api_token)}
-    detail: dict = {"embedding_model_name": get_embedder().model_name,
-                    "embedding_load_seconds": get_embedder().load_seconds, "llm_model": s.gemini_model}
+    detail: dict = {"embedding_model_name": get_embedder().model_name, "embedding_runtime": "onnxruntime",
+                    "embedding_load_seconds": get_embedder().load_seconds, "llm_model": s.gemini_model,
+                    "memory_mb": memory_mb()}
     if STATE["store"] is not None:
         try:
             await STATE["store"].ping()
@@ -149,8 +160,11 @@ async def flashcards(req: CardReq, user_id: str = Depends(require_internal_user)
 @app.get("/documents")
 async def documents(user_id: str = Depends(require_internal_user), store: Store = Depends(get_store)):
     docs = await store.list_documents(user_id)
+    model = get_embedder().model_name
     return {"documents": [{"document_id": d["_id"], "title": d["title"], "status": d["status"],
-                           "page_count": d.get("page_count"), "chunk_count": d.get("chunk_count")} for d in docs]}
+                           "page_count": d.get("page_count"), "chunk_count": d.get("chunk_count"),
+                           "embedding_model": d.get("embedding_model"),
+                           "needs_reindex": d.get("embedding_model") != model} for d in docs]}
 
 
 @app.delete("/documents/{document_id}")

@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12', cache: pip, cache-dependency-path: rag-service/requirements*.txt }
       - uses: actions/cache@v4
-        with: { path: rag-service/.cache/huggingface, key: hf-bge-small-en-v1.5 }
+        with: { path: rag-service/.cache/huggingface, key: hf-bge-small-en-v1.5-onnx }
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
       - run: python scripts/evaluate.py
@@ -55,7 +55,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12', cache: pip, cache-dependency-path: rag-service/requirements*.txt }
       - uses: actions/cache@v4
-        with: { path: rag-service/.cache/huggingface, key: hf-bge-small-en-v1.5 }
+        with: { path: rag-service/.cache/huggingface, key: hf-bge-small-en-v1.5-onnx }
       - run: pip install -r rag-service/requirements-dev.txt
       - run: npm ci
         working-directory: backend

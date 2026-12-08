@@ -82,16 +82,26 @@ class Store:
 
     # ---- chunks ----------------------------------------------------
     async def load_vectors(self, user_id: str, document_ids: list[str], model: str):
-        """Return (rows, matrix) for the user's READY documents, embeddings from MongoDB."""
+        """Return (chunk_ids, matrix) for the user's READY documents, embeddings from MongoDB.
+
+        Only ids and vectors are fetched (no chunk text), and the matrix is filled in place, so a
+        query over a large library costs ~1.6 KB per chunk instead of whole documents.
+        """
         if not document_ids:
             return [], np.zeros((0, 0), dtype=np.float32)
-        cur = self.chunks.find({"user_id": user_id, "document_id": {"$in": document_ids},
-                                "embedding_model": model})
-        rows = [r async for r in cur]
-        if not rows:
+        q = {"user_id": user_id, "document_id": {"$in": document_ids}, "embedding_model": model}
+        ids: list[str] = []
+        vecs: list[np.ndarray] = []
+        async for r in self.chunks.find(q, {"_id": 0, "chunk_id": 1, "embedding": 1}):
+            ids.append(r["chunk_id"])
+            vecs.append(bin_to_vec(r["embedding"]))
+        if not ids:
             return [], np.zeros((0, 0), dtype=np.float32)
-        mat = np.vstack([bin_to_vec(r["embedding"]) for r in rows])
-        return rows, mat
+        return ids, np.vstack(vecs)
+
+    async def chunks_by_id(self, user_id: str, chunk_ids: list[str]) -> dict:
+        cur = self.chunks.find({"user_id": user_id, "chunk_id": {"$in": chunk_ids}}, {"embedding": 0})
+        return {r["chunk_id"]: r async for r in cur}
 
     async def document_chunks(self, user_id: str, document_id: str):
         cur = self.chunks.find({"user_id": user_id, "document_id": document_id},

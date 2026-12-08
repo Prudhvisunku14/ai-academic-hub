@@ -1,6 +1,5 @@
-# Production dependencies (CPU-only). torch is installed from the CPU wheel index:
-#   pip install -r requirements.txt
---extra-index-url https://download.pytorch.org/whl/cpu
+# Production dependencies (CPU-only, no PyTorch). Embeddings run on ONNX Runtime using the
+# model's published ONNX export; see app/embeddings.py.
 fastapi==0.115.6
 uvicorn[standard]==0.34.0
 python-multipart==0.0.20
@@ -8,9 +7,9 @@ pydantic==2.10.4
 pydantic-settings==2.7.1
 pymupdf==1.25.1
 numpy==1.26.4
-torch==2.5.1
-sentence-transformers==3.3.1
-transformers==4.47.1
+onnxruntime==1.20.1
+tokenizers==0.21.4
+huggingface_hub==0.36.2
 motor==3.6.0
 pymongo==4.9.2
 google-genai==1.2.0

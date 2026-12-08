@@ -26,6 +26,21 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     chunk_size: int = Field(default=220, ge=32, le=480)
     chunk_overlap: int = Field(default=40, ge=0)
+    embed_batch_size: int = Field(default=8, ge=1, le=64)   # bounds activation memory per inference
+    embed_threads: int = Field(default=1, ge=1, le=16)
+    # ORT memory arena: ~1.4x faster but measured +250 MB resident (scripts/memory_profile.py), which
+    # does not fit a 512 MB instance. Off by default.
+    embed_mem_arena: bool = False
+
+    # Concurrency (protects a 512 MB instance): ingestion is CPU+memory heavy, so it is serialised;
+    # a request that cannot start within the wait gets 503 `busy` instead of piling up in memory.
+    max_concurrent_ingests: int = Field(default=1, ge=1, le=8)
+    max_concurrent_retrievals: int = Field(default=4, ge=1, le=64)
+    ingest_queue_wait_seconds: int = Field(default=90, ge=1)
+    # Ingestion must finish (and persist) within this budget or nothing is written. The API's HTTP
+    # timeout is set above it, so a document is never indexed after the API has given up on it.
+    ingest_budget_seconds: int = Field(default=240, ge=10)
+    max_chunks: int = Field(default=1500, ge=10)
 
     # Retrieval
     top_k: int = Field(default=5, ge=1, le=20)
@@ -33,8 +48,8 @@ class Settings(BaseSettings):
     topic_min_score: float = 0.62      # short topic keywords score higher noise; stricter gate
 
     # Limits
-    max_upload_mb: int = 25
-    max_pages: int = 400
+    max_upload_mb: int = 20
+    max_pages: int = 300
     max_question_chars: int = 1000
     max_hint_chars: int = 400
 

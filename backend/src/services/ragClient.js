@@ -54,7 +54,7 @@ export const ingestPdf = ({ userId, documentId, title, fileBuffer, fileName }) =
   form.append('title', title || fileName || 'Untitled');
   form.append('document_id', String(documentId));
   form.append('file', fileBuffer, { filename: fileName || 'document.pdf', contentType: 'application/pdf' });
-  return call('post', '/ingest/pdf', userId, form, 180000);
+  return call('post', '/ingest/pdf', userId, form, env.ragIngestTimeoutMs);
 };
 
 export const askQuestion = ({ userId, question, documentId = null, mode = 'grounded', systemPromptHint = '' }) =>

@@ -3,11 +3,12 @@ import asyncio
 import hashlib
 import logging
 import random
+import time
 import uuid
 
 import numpy as np
 
-from app.chunking import HFOffsetTokenizer, chunk_page
+from app.chunking import chunk_page
 from app.config import get_settings
 from app.embeddings import Embedder
 from app.extraction import ExtractionError, extract_pdf_pages
@@ -31,8 +32,41 @@ class RagError(Exception):
 
 
 # ------------------------------------------------------------------ ingestion
-async def ingest_pdf(store: Store, embedder: Embedder, *, user_id: str, document_id: str | None,
-                     title: str, filename: str, pdf_bytes: bytes) -> dict:
+_ingest_sem: asyncio.Semaphore | None = None
+
+
+def _ingest_semaphore() -> asyncio.Semaphore:
+    global _ingest_sem
+    if _ingest_sem is None:
+        _ingest_sem = asyncio.Semaphore(get_settings().max_concurrent_ingests)
+    return _ingest_sem
+
+
+async def ingest_pdf(store: Store, embedder: Embedder, **kw) -> dict:
+    """Serialise ingestion so concurrent uploads cannot multiply peak memory."""
+    s = get_settings()
+    started = time.monotonic()
+    sem = _ingest_semaphore()
+    try:
+        await asyncio.wait_for(sem.acquire(), timeout=s.ingest_queue_wait_seconds)
+    except asyncio.TimeoutError:
+        raise RagError(503, "busy", "The indexing service is busy with other uploads. Try again shortly.") from None
+    try:
+        # queue time counts against the budget: the caller's clock started when it sent the request
+        return await _ingest_pdf(store, embedder, deadline=started + s.ingest_budget_seconds, **kw)
+    finally:
+        sem.release()
+
+
+def _too_slow(deadline: float):
+    if time.monotonic() > deadline:
+        raise RagError(503, "ingest_timeout",
+                       "This document is too large to index within the time limit on this server. "
+                       "Try a shorter PDF or split it into parts.")
+
+
+async def _ingest_pdf(store: Store, embedder: Embedder, *, user_id: str, document_id: str | None,
+                      title: str, filename: str, pdf_bytes: bytes, deadline: float) -> dict:
     s = get_settings()
     document_id = document_id or uuid.uuid4().hex
     owner = await store.document_owner(document_id)
@@ -44,7 +78,7 @@ async def ingest_pdf(store: Store, embedder: Embedder, *, user_id: str, document
     except ExtractionError as exc:
         raise RagError(422, exc.code, exc.message) from exc
 
-    tokenizer = HFOffsetTokenizer(await asyncio.to_thread(embedder.hf_tokenizer))
+    tokenizer = await asyncio.to_thread(embedder.offset_tokenizer)
     size = min(s.chunk_size, await asyncio.to_thread(lambda: embedder.max_tokens))
     overlap = min(s.chunk_overlap, size - 1)
     chunks = []
@@ -52,11 +86,22 @@ async def ingest_pdf(store: Store, embedder: Embedder, *, user_id: str, document
         chunks.extend(chunk_page(text, tokenizer, size, overlap, start_index=len(chunks), page_number=page_no))
     if not chunks:
         raise RagError(422, "no_text", "No indexable text found in this PDF.")
+    if len(chunks) > s.max_chunks:
+        raise RagError(413, "document_too_large",
+                       f"This PDF has too much text to index here ({len(chunks)} passages; limit {s.max_chunks}). "
+                       "Split it into smaller parts.")
 
+    parts = []
     try:
-        vectors = await asyncio.to_thread(embedder.embed_passages, [c.text for c in chunks])
+        for b in range(0, len(chunks), 32):  # slices let us stop as soon as the budget is exceeded
+            _too_slow(deadline)
+            parts.append(await asyncio.to_thread(embedder.embed_passages, [c.text for c in chunks[b:b + 32]]))
+    except RagError:
+        raise
     except Exception as exc:
         raise RagError(500, "embedding_failed", f"Embedding failed: {exc}") from exc
+    vectors = np.vstack(parts)
+    _too_slow(deadline)
 
     if owner == user_id:  # re-ingest replaces previous version
         await store.purge_partial(user_id, document_id)
@@ -84,6 +129,16 @@ async def ingest_pdf(store: Store, embedder: Embedder, *, user_id: str, document
 
 
 # ------------------------------------------------------------------ retrieval
+_retrieval_sem: asyncio.Semaphore | None = None
+
+
+def _retrieval_semaphore() -> asyncio.Semaphore:
+    global _retrieval_sem
+    if _retrieval_sem is None:
+        _retrieval_sem = asyncio.Semaphore(get_settings().max_concurrent_retrievals)
+    return _retrieval_sem
+
+
 async def retrieve(store: Store, embedder: Embedder, *, user_id: str, query: str,
                    document_id: str | None, top_k: int | None = None, min_score: float | None = None):
     s = get_settings()
@@ -92,20 +147,31 @@ async def retrieve(store: Store, embedder: Embedder, *, user_id: str, query: str
     docs = await store.ready_docs(user_id, document_id)
     if document_id and not docs:
         raise RagError(404, "document_not_found", "Document not found or not ready.")
-    rows, mat = await store.load_vectors(user_id, list(docs), embedder.model_name)
-    info = {"top_k": top_k, "min_score": min_score, "searched_chunks": len(rows), "retrieved": [], "best_score": None}
-    if not rows:
-        return [], info
-    q = await asyncio.to_thread(embedder.embed_query, query)
-    scores = mat @ q
+    stale = [d for d in docs.values() if d.get("embedding_model") != embedder.model_name]
+    if document_id and stale:
+        # Never answer "not found" just because vectors came from another model: say so explicitly.
+        raise RagError(409, "reindex_required",
+                       "This document was indexed with a different embedding model and must be re-indexed.")
+    for d in stale:  # library mode: search only compatible documents
+        docs.pop(d["_id"])
+    async with _retrieval_semaphore():  # bounds concurrent vector matrices held in memory
+        ids, mat = await store.load_vectors(user_id, list(docs), embedder.model_name)
+        info = {"top_k": top_k, "min_score": min_score, "searched_chunks": len(ids), "retrieved": [],
+                "best_score": None}
+        if not ids:
+            return [], info
+        q = await asyncio.to_thread(embedder.embed_query, query)
+        scores = mat @ q
+        del mat
     order = np.argsort(-scores)[:top_k]
     info["best_score"] = round(float(scores[order[0]]), 4)
+    keep = [(ids[i], float(scores[i])) for i in order if float(scores[i]) >= min_score]
+    rows = await store.chunks_by_id(user_id, [cid for cid, _ in keep]) if keep else {}
     hits = []
-    for i in order:
-        sc = float(scores[i])
-        if sc < min_score:
+    for cid, sc in keep:
+        r = rows.get(cid)
+        if r is None:  # deleted between the two reads
             continue
-        r = rows[i]
         hits.append({**r, "score": round(sc, 4), "title": docs[r["document_id"]]["title"]})
     info["retrieved"] = [{"chunk_id": h["chunk_id"], "document_id": h["document_id"],
                           "page_number": h["page_number"], "score": h["score"]} for h in hits]

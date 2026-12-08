@@ -32,13 +32,27 @@ def test_chunk_empty_and_bad_overlap():
 
 
 def test_real_tokenizer_chunks_fit_model(embedder):
-    from app.chunking import HFOffsetTokenizer
-    tok = HFOffsetTokenizer(embedder.hf_tokenizer())
+    tok = embedder.offset_tokenizer()
     text = ("Photosynthesis converts light energy. " * 400)
     chunks = chunk_page(text, tok, size=220, overlap=40)
     assert len(chunks) > 5
     for c in chunks:
-        assert len(embedder.hf_tokenizer()(c.text, add_special_tokens=False)["input_ids"]) <= 225
+        assert tok.count(c.text) <= 225
+
+
+def test_onnx_embedder_properties(embedder):
+    """ONNX path: unit-norm vectors, CLS pooling for bge, query prefix, batch-order independence."""
+    import numpy as np
+    assert embedder._pooling == "cls" and embedder.dim == 384 and embedder.max_tokens == 510
+    texts = ["short", "a much longer passage about reactor cooling loops " * 20, "medium length text here"]
+    together = embedder.embed_passages(texts)
+    one_by_one = np.vstack([embedder.embed_passages([t]) for t in texts])
+    assert np.allclose(np.linalg.norm(together, axis=1), 1, atol=1e-4)
+    assert np.allclose(together, one_by_one, atol=1e-4), "padding/batching must not change vectors"
+    q = embedder.embed_query("reactor cooling")
+    assert q.shape == (384,) and float(together[1] @ q) > float(together[0] @ q)
+    # inputs longer than the model window are truncated, not rejected
+    assert embedder.embed_passages(["word " * 3000]).shape == (1, 384)
 
 
 def test_cleaning_keeps_facts():

@@ -25,7 +25,10 @@ export const env = {
   localStorageDir: process.env.LOCAL_STORAGE_DIR || 'uploads',
   ragServiceUrl: (process.env.RAG_SERVICE_URL || 'http://localhost:8001').replace(/\/+$/, ''),
   internalApiToken: process.env.INTERNAL_API_TOKEN || '',
-  maxUploadMb: Number(process.env.MAX_UPLOAD_MB) || 25,
+  maxUploadMb: Number(process.env.MAX_UPLOAD_MB) || 20,
+  // Must exceed the RAG service's INGEST_BUDGET_SECONDS (default 240 s) so the RAG side always
+  // decides first and never indexes a document after the API has given up on it.
+  ragIngestTimeoutMs: Number(process.env.RAG_INGEST_TIMEOUT_MS) || 300000,
   trustProxy: process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) : isProd ? 1 : 0,
 };
 

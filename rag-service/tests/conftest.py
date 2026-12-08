@@ -57,6 +57,8 @@ def env(embedder):
     client = AsyncMongoMockClient()
     store = Store(client["test_db"])
     app_main.STATE["store"] = store
+    from app import rag
+    rag._ingest_sem = rag._retrieval_sem = None  # semaphores bind to an event loop; each test gets its own
     set_embedder(embedder)
     llm = FakeLLM()
     set_llm(llm)

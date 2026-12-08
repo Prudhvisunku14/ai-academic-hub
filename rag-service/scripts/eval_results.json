@@ -4,12 +4,12 @@
   "chunk_overlap": 40,
   "min_relevance_score": 0.5,
   "top_k": 5,
-  "rss_mb_before_model": 88.5,
-  "model_load_seconds": 10.41,
-  "rss_mb_after_model": 386.6,
-  "ingest_seconds_total": 0.62,
-  "rss_mb_after_ingest": 502.2,
-  "rss_mb_after_queries": 492.3,
+  "rss_mb_before_model": 88.8,
+  "model_load_seconds": 2.29,
+  "rss_mb_after_model": 264.9,
+  "ingest_seconds_total": 0.96,
+  "rss_mb_after_ingest": 268.6,
+  "rss_mb_after_queries": 268.9,
   "retrieval": {
     "document/direct": {
       "n": 10,
@@ -52,7 +52,7 @@
       "hit@1": 0.895
     }
   },
-  "query_latency_ms_p50": 25.5,
+  "query_latency_ms_p50": 16.1,
   "misses": [
     {
       "doc": "A",
